@@ -1038,6 +1038,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@metamask/changesets-lint@workspace:packages/changesets-lint"
   dependencies:
+    "@changesets/config": "npm:^4.0.1"
     "@changesets/parse": "npm:^1.0.0"
     "@changesets/types": "npm:^7.0.0"
     "@metamask/auto-changelog": "npm:^7.1.0"

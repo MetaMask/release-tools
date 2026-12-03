@@ -1,3 +1,5 @@
+import { defaultConfig, readConfig } from '@changesets/config';
+import type { Packages } from '@changesets/types';
 import { execa } from 'execa';
 import isEqual from 'lodash/isEqual.js';
 import omit from 'lodash/omit.js';
@@ -10,19 +12,6 @@ import type { LintDiagnostic } from './diagnostics.js';
 import { parseChangesetFile } from './parse-changeset-file.js';
 import { VALID_BUMP_TYPES } from './validate-changeset-file.js';
 import type { WorkspacePackage } from './workspace-package-names.js';
-
-const DEFAULT_CHANGED_FILE_PATTERNS: readonly string[] = [
-  '**',
-  '!CHANGELOG.md',
-  '!docs/**',
-  '!**/docs/**',
-  '!tests/**',
-  '!**/tests/**',
-  '!__tests__/**',
-  '!**/__tests__/**',
-  '!**/*.test.*',
-  '!**/*.spec.*',
-];
 
 export type CheckChangedPackagesOptions = {
   repositoryDirectory: string;
@@ -58,26 +47,37 @@ function isIncludedPackageFile(
 }
 
 /**
- * Reads `changedFilePatterns` from `.changeset/config.json`, falling back to
- * {@link DEFAULT_CHANGED_FILE_PATTERNS} when the config or field is absent.
+ * Reads `changedFilePatterns` from `.changeset/config.json` via
+ * `@changesets/config`, falling back to `defaultConfig.changedFilePatterns`
+ * (`['**']`) when `.changeset/config.json` does not exist.
  *
  * @param repositoryDirectory - The repository root directory.
+ * @param workspaces - All discovered workspace packages.
  * @returns The configured or default changed-file patterns.
  */
 async function readChangedFilePatterns(
   repositoryDirectory: string,
+  workspaces: readonly WorkspacePackage[],
 ): Promise<readonly string[]> {
-  const configPath = path.join(
-    repositoryDirectory,
-    '.changeset',
-    'config.json',
-  );
-  let rawContent: string;
+  const packages: Packages = {
+    rootDir: repositoryDirectory,
+    packages: workspaces.map((workspace) => ({
+      dir: path.join(repositoryDirectory, workspace.location),
+      packageJson: {
+        name: workspace.name,
+        version: '0.0.0',
+        private: workspace.isPrivate,
+      },
+    })),
+    tool: { type: 'yarn' },
+  };
+
+  let result: Awaited<ReturnType<typeof readConfig>>;
   try {
-    rawContent = await readFile(configPath, 'utf8');
+    result = await readConfig(repositoryDirectory, packages);
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return DEFAULT_CHANGED_FILE_PATTERNS;
+      return defaultConfig.changedFilePatterns;
     }
     throw new Error(
       'Could not read Changesets configuration at .changeset/config.json.',
@@ -85,41 +85,13 @@ async function readChangedFilePatterns(
     );
   }
 
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(rawContent);
-  } catch (error) {
+  if (result.errors !== undefined) {
     throw new Error(
-      'Could not parse Changesets configuration at .changeset/config.json.',
-      { cause: error },
+      `Invalid Changesets configuration at .changeset/config.json: ${result.errors.join('; ')}`,
     );
   }
 
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new Error(
-      'Expected .changeset/config.json to contain a JSON object.',
-    );
-  }
-
-  if (
-    !('changedFilePatterns' in parsed) ||
-    parsed.changedFilePatterns === undefined
-  ) {
-    return DEFAULT_CHANGED_FILE_PATTERNS;
-  }
-
-  if (
-    !Array.isArray(parsed.changedFilePatterns) ||
-    !parsed.changedFilePatterns.every(
-      (pattern): pattern is string => typeof pattern === 'string',
-    )
-  ) {
-    throw new Error(
-      'Expected changedFilePatterns in .changeset/config.json to be an array of strings.',
-    );
-  }
-
-  return parsed.changedFilePatterns;
+  return result.config.changedFilePatterns;
 }
 
 /**
@@ -316,7 +288,7 @@ export async function checkChangedPackages({
 
   const [mergeBase, changedFilePatterns] = await Promise.all([
     getMergeBase(repositoryDirectory, since),
-    readChangedFilePatterns(repositoryDirectory),
+    readChangedFilePatterns(repositoryDirectory, workspaces),
   ]);
   const { changedFiles, addedModifiedFiles } = await getDiffFiles(
     repositoryDirectory,

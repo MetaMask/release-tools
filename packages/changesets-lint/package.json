@@ -47,6 +47,7 @@
     "test:watch": "vitest --watch"
   },
   "dependencies": {
+    "@changesets/config": "^4.0.1",
     "@changesets/parse": "^1.0.0",
     "@changesets/types": "^7.0.0",
     "@metamask/changesets-utils": "^0.0.0",

@@ -1,3 +1,4 @@
+import { defaultConfig, readConfig } from '@changesets/config';
 import { execa } from 'execa';
 import { readFile } from 'node:fs/promises';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -5,10 +6,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkChangedPackages } from './check-changed-packages.js';
 import type { WorkspacePackage } from './workspace-package-names.js';
 
+vi.mock(import('@changesets/config'), async (importActual) => ({
+  ...(await importActual()),
+  readConfig: vi.fn(),
+}));
 vi.mock('execa', () => ({ execa: vi.fn() }));
 vi.mock('node:fs/promises', () => ({ readFile: vi.fn() }));
 
 const mockedExeca = vi.mocked(execa);
+const mockedReadConfig = vi.mocked(readConfig);
 const mockedReadFile = vi.mocked(readFile);
 
 const DEFAULT_WORKSPACES: WorkspacePackage[] = [
@@ -25,7 +31,9 @@ type DiffEntry =
 describe('checkChangedPackages', () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    mockFileReads();
+    mockedReadConfig.mockRejectedValue(
+      Object.assign(new Error('ENOENT'), { code: 'ENOENT' }),
+    );
   });
 
   it('returns no diagnostics when all workspaces are private', async () => {
@@ -71,6 +79,18 @@ describe('checkChangedPackages', () => {
         { status: 'M', path: 'packages/alpha/src/index.spec.js' },
       ],
     });
+    mockChangesetConfig([
+      '**',
+      '!CHANGELOG.md',
+      '!docs/**',
+      '!**/docs/**',
+      '!tests/**',
+      '!**/tests/**',
+      '!__tests__/**',
+      '!**/__tests__/**',
+      '!**/*.test.*',
+      '!**/*.spec.*',
+    ]);
 
     expect(
       await checkChangedPackages({
@@ -116,6 +136,13 @@ describe('checkChangedPackages', () => {
         }),
       },
     });
+    mockChangesetConfig([
+      '**',
+      '!CHANGELOG.md',
+      '!docs/**',
+      '!tests/**',
+      '!**/*.test.*',
+    ]);
 
     expect(
       await checkChangedPackages({
@@ -128,6 +155,9 @@ describe('checkChangedPackages', () => {
     mockGitCommands({
       diffEntries: [{ status: 'M', path: 'src/index.ts' }],
     });
+    mockedReadConfig.mockRejectedValue(
+      Object.assign(new Error('ENOENT'), { code: 'ENOENT' }),
+    );
 
     expect(
       await checkChangedPackages({
@@ -367,7 +397,7 @@ describe('checkChangedPackages', () => {
     ]);
   });
 
-  it('uses changedFilePatterns from .changeset/config.json with ordered negation and falls back when omitted', async () => {
+  it('uses changedFilePatterns from .changeset/config.json with ordered negation and defaults to ["**"]', async () => {
     mockGitCommands({
       diffEntries: [
         { status: 'M', path: 'packages/alpha/docs/api.md' },
@@ -375,16 +405,7 @@ describe('checkChangedPackages', () => {
         { status: 'M', path: 'packages/beta/README.md' },
       ],
     });
-    mockFileReads({
-      '/repo/.changeset/config.json': JSON.stringify({
-        changedFilePatterns: [
-          'src/**',
-          'docs/**',
-          '!docs/guide.md',
-          '!README.md',
-        ],
-      }),
-    });
+    mockChangesetConfig(['src/**', 'docs/**', '!docs/guide.md', '!README.md']);
 
     expect(
       await checkChangedPackages({
@@ -402,12 +423,49 @@ describe('checkChangedPackages', () => {
       },
     ]);
 
+    expect(mockedReadConfig).toHaveBeenCalledWith('/repo', {
+      rootDir: '/repo',
+      packages: [
+        {
+          dir: '/repo',
+          packageJson: {
+            name: '@metamask/root',
+            version: '0.0.0',
+            private: true,
+          },
+        },
+        {
+          dir: '/repo/packages/private',
+          packageJson: {
+            name: '@metamask/private',
+            version: '0.0.0',
+            private: true,
+          },
+        },
+        {
+          dir: '/repo/packages/alpha',
+          packageJson: {
+            name: '@metamask/alpha',
+            version: '0.0.0',
+            private: false,
+          },
+        },
+        {
+          dir: '/repo/packages/beta',
+          packageJson: {
+            name: '@metamask/beta',
+            version: '0.0.0',
+            private: false,
+          },
+        },
+      ],
+      tool: { type: 'yarn' },
+    });
+
     mockGitCommands({
       diffEntries: [{ status: 'M', path: 'packages/alpha/docs/guide.md' }],
     });
-    mockFileReads({
-      '/repo/.changeset/config.json': JSON.stringify({ baseBranch: 'main' }),
-    });
+    mockChangesetConfig(defaultConfig.changedFilePatterns);
 
     expect(
       await checkChangedPackages({
@@ -415,48 +473,52 @@ describe('checkChangedPackages', () => {
         since: 'origin/main',
         workspaces: DEFAULT_WORKSPACES,
       }),
-    ).toStrictEqual([]);
+    ).toStrictEqual([
+      {
+        rule: 'missing-changeset',
+        packageName: '@metamask/alpha',
+        message:
+          'The package @metamask/alpha changed without a matching Changeset.',
+        hint: 'Run `yarn changeset` to add a Changeset for this package.',
+      },
+    ]);
   });
 
-  it.each([
-    {
-      label: 'read failure',
-      value: Object.assign(new Error('permission denied'), { code: 'EACCES' }),
-      expected:
-        'Could not read Changesets configuration at .changeset/config.json.',
-    },
-    {
-      label: 'invalid JSON',
-      value: '{',
-      expected:
-        'Could not parse Changesets configuration at .changeset/config.json.',
-    },
-    {
-      label: 'non-object JSON',
-      value: '[]',
-      expected: 'Expected .changeset/config.json to contain a JSON object.',
-    },
-    {
-      label: 'invalid changedFilePatterns',
-      value: JSON.stringify({ changedFilePatterns: ['**', 123] }),
-      expected:
-        'Expected changedFilePatterns in .changeset/config.json to be an array of strings.',
-    },
-  ])(
-    'throws when .changeset/config.json has $label',
-    async ({ value, expected }) => {
-      mockGitCommands({});
-      mockFileReads({ '/repo/.changeset/config.json': value });
+  it('throws when .changeset/config.json cannot be read or parsed', async () => {
+    mockGitCommands({});
+    mockedReadConfig.mockRejectedValue(
+      Object.assign(new Error('permission denied'), { code: 'EACCES' }),
+    );
 
-      await expect(
-        checkChangedPackages({
-          repositoryDirectory: '/repo',
-          since: 'origin/main',
-          workspaces: DEFAULT_WORKSPACES,
-        }),
-      ).rejects.toThrow(expected);
-    },
-  );
+    await expect(
+      checkChangedPackages({
+        repositoryDirectory: '/repo',
+        since: 'origin/main',
+        workspaces: DEFAULT_WORKSPACES,
+      }),
+    ).rejects.toThrow(
+      'Could not read Changesets configuration at .changeset/config.json.',
+    );
+  });
+
+  it('throws when .changeset/config.json fails validation', async () => {
+    mockGitCommands({});
+    mockedReadConfig.mockResolvedValue({
+      config: undefined,
+      warnings: [],
+      errors: ['changedFilePatterns.1: Invalid type'],
+    });
+
+    await expect(
+      checkChangedPackages({
+        repositoryDirectory: '/repo',
+        since: 'origin/main',
+        workspaces: DEFAULT_WORKSPACES,
+      }),
+    ).rejects.toThrow(
+      'Invalid Changesets configuration at .changeset/config.json: changedFilePatterns.1: Invalid type',
+    );
+  });
 
   it('checks each changed package once and requires a valid non-none changeset bump', async () => {
     mockGitCommands({
@@ -593,8 +655,20 @@ function mockGitCommands({
 }
 
 /**
- * Configures mocked `readFile` responses by file path, defaulting missing
- * `.changeset/config.json` reads to `ENOENT`.
+ * Configures mocked `readConfig` responses with the given `changedFilePatterns`.
+ *
+ * @param changedFilePatterns - Patterns to return from `readConfig`.
+ */
+function mockChangesetConfig(changedFilePatterns: readonly string[]): void {
+  mockedReadConfig.mockResolvedValue({
+    config: { ...defaultConfig, changedFilePatterns },
+    warnings: [],
+    errors: undefined,
+  });
+}
+
+/**
+ * Configures mocked `readFile` responses by file path.
  *
  * @param files - Map of file path to string contents or error to throw.
  */
@@ -607,12 +681,6 @@ function mockFileReads(files: Record<string, string | Error> = {}): void {
         throw value;
       }
       return value;
-    }
-
-    if (filePath.endsWith('.changeset/config.json')) {
-      throw Object.assign(new Error(`ENOENT: ${filePath}`), {
-        code: 'ENOENT',
-      });
     }
 
     throw new Error(`Unexpected readFile call: ${filePath}`);
