@@ -79,6 +79,16 @@ describe('checkChangedPackages', () => {
         workspaces: DEFAULT_WORKSPACES,
       }),
     ).toStrictEqual([]);
+
+    expect(
+      await checkChangedPackages({
+        repositoryDirectory: '/repo',
+        since: 'origin/main',
+        workspaces: DEFAULT_WORKSPACES.filter(
+          ({ location }) => location !== '.',
+        ),
+      }),
+    ).toStrictEqual([]);
   });
 
   it('checks root files in a polyrepo and ignores non-consumer root files', async () => {
@@ -285,6 +295,40 @@ describe('checkChangedPackages', () => {
     ]);
   });
 
+  it('ignores changes inside private workspaces nested within public workspaces', async () => {
+    mockGitCommands({
+      diffEntries: [
+        { status: 'M', path: 'packages/private/src/index.ts' },
+        { status: 'M', path: 'packages/alpha/demo/src/index.ts' },
+      ],
+    });
+
+    expect(
+      await checkChangedPackages({
+        repositoryDirectory: '/repo',
+        since: 'origin/main',
+        workspaces: [
+          { name: '@metamask/root', location: '.', isPrivate: false },
+          {
+            name: '@metamask/private',
+            location: 'packages/private',
+            isPrivate: true,
+          },
+          {
+            name: '@metamask/alpha',
+            location: 'packages/alpha',
+            isPrivate: false,
+          },
+          {
+            name: '@metamask/alpha-demo',
+            location: 'packages/alpha/demo',
+            isPrivate: true,
+          },
+        ],
+      }),
+    ).toStrictEqual([]);
+  });
+
   it('handles renamed, copied, deleted, and spaced paths from NUL-delimited git diff', async () => {
     mockGitCommands({
       diffEntries: [
@@ -372,23 +416,6 @@ describe('checkChangedPackages', () => {
         workspaces: DEFAULT_WORKSPACES,
       }),
     ).toStrictEqual([]);
-  });
-
-  it('uses explicit changedFilePatterns without reading .changeset/config.json', async () => {
-    mockGitCommands({
-      diffEntries: [{ status: 'M', path: 'packages/alpha/README.md' }],
-    });
-
-    expect(
-      await checkChangedPackages({
-        repositoryDirectory: '/repo',
-        since: 'origin/main',
-        workspaces: DEFAULT_WORKSPACES,
-        changedFilePatterns: ['**', '!README.md'],
-      }),
-    ).toStrictEqual([]);
-
-    expect(mockedReadFile).not.toHaveBeenCalled();
   });
 
   it.each([

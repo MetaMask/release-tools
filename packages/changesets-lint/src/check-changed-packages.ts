@@ -28,7 +28,6 @@ export type CheckChangedPackagesOptions = {
   repositoryDirectory: string;
   since: string;
   workspaces: readonly WorkspacePackage[];
-  changedFilePatterns?: readonly string[] | undefined;
 };
 
 /**
@@ -262,10 +261,9 @@ async function readGitFileAtRevision(
 }
 
 /**
- * Matches a repository-relative file path to its innermost non-private
- * workspace.
+ * Matches a repository-relative file path to its innermost workspace.
  *
- * @param workspaces - Non-private workspaces sorted deepest-first.
+ * @param workspaces - Workspaces sorted deepest-first.
  * @param filePath - The repository-relative file path.
  * @returns The matching workspace and path relative to it, or `undefined`.
  */
@@ -295,35 +293,30 @@ function matchWorkspace(
  * @param options.repositoryDirectory - The repository root directory.
  * @param options.since - The base git ref or commit SHA.
  * @param options.workspaces - All discovered workspace packages.
- * @param options.changedFilePatterns - Optional glob patterns overriding
- * `.changeset/config.json`.
  * @returns Diagnostics for changed packages without a Changeset.
  */
 export async function checkChangedPackages({
   repositoryDirectory,
   since,
   workspaces,
-  changedFilePatterns,
 }: CheckChangedPackagesOptions): Promise<LintDiagnostic[]> {
-  const publicWorkspaces = workspaces
-    .filter(({ isPrivate }) => !isPrivate)
-    .toSorted((left, right) => {
-      if (left.location === '.') {
-        return 1;
-      }
-      if (right.location === '.') {
-        return -1;
-      }
-      return right.location.length - left.location.length;
-    });
-
-  if (publicWorkspaces.length === 0) {
+  if (!workspaces.some(({ isPrivate }) => !isPrivate)) {
     return [];
   }
 
-  const [mergeBase, resolvedPatterns] = await Promise.all([
+  const sortedWorkspaces = workspaces.toSorted((left, right) => {
+    if (left.location === '.') {
+      return 1;
+    }
+    if (right.location === '.') {
+      return -1;
+    }
+    return right.location.length - left.location.length;
+  });
+
+  const [mergeBase, changedFilePatterns] = await Promise.all([
     getMergeBase(repositoryDirectory, since),
-    changedFilePatterns ?? readChangedFilePatterns(repositoryDirectory),
+    readChangedFilePatterns(repositoryDirectory),
   ]);
   const { changedFiles, addedModifiedFiles } = await getDiffFiles(
     repositoryDirectory,
@@ -332,12 +325,16 @@ export async function checkChangedPackages({
 
   const changedPackages = new Set<string>();
   for (const filePath of changedFiles) {
-    const match = matchWorkspace(publicWorkspaces, filePath);
-    if (!match || changedPackages.has(match.workspace.name)) {
+    const match = matchWorkspace(sortedWorkspaces, filePath);
+    if (
+      !match ||
+      match.workspace.isPrivate ||
+      changedPackages.has(match.workspace.name)
+    ) {
       continue;
     }
 
-    if (!isIncludedPackageFile(match.relativePath, resolvedPatterns)) {
+    if (!isIncludedPackageFile(match.relativePath, changedFilePatterns)) {
       continue;
     }
 
