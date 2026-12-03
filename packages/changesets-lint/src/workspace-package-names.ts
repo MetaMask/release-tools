@@ -30,7 +30,7 @@ export async function getWorkspacePackages(
       const relativeLocation = ppath.relative(project.cwd, workspace.cwd);
       workspaces.push({
         name: structUtils.stringifyIdent(workspace.manifest.name),
-        location: relativeLocation === '' ? '.' : relativeLocation,
+        location: relativeLocation || '.',
         isPrivate: Boolean(workspace.manifest.private),
       });
     }

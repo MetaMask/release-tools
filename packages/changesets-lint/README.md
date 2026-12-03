@@ -30,7 +30,7 @@ To check whether changed non-private workspace packages have matching Changesets
 yarn changesets-lint check-packages
 ```
 
-Pass `--since <ref>` (defaults to `origin/main`) to choose the base Git ref or commit SHA to compare against `HEAD`. The `check-packages` subcommand ignores `CHANGELOG.md`, `docs/`, `tests/`, `__tests__/`, `*.test.*`, `*.spec.*`, and `package.json` edits limited to `version` and `devDependencies`, and verifies that every remaining changed non-private package has a `major`, `minor`, or `patch` entry in an added or modified `.changeset/*.md` file.
+Pass `--since <ref>` (defaults to `origin/main`) to choose the base Git ref or commit SHA to compare against `HEAD`. The `check-packages` subcommand uses `changedFilePatterns` from `.changeset/config.json` when configured (defaulting to ignoring `CHANGELOG.md`, `docs/`, `tests/`, `__tests__/`, `*.test.*`, and `*.spec.*`), ignores `package.json` edits limited to `version` and `devDependencies`, and verifies that every remaining changed non-private package has a `major`, `minor`, or `patch` entry in an added or modified `.changeset/*.md` file.
 
 The command shows progress on stdout while discovering workspace packages and validating Changeset files. It animates a spinner in interactive terminals and prints progress lines otherwise. A successful run prints `✔ Done!` and exits with status `0`, including when no Changeset files exist.
 

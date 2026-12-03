@@ -1,6 +1,7 @@
 import { execa } from 'execa';
 import isEqual from 'lodash/isEqual.js';
 import omit from 'lodash/omit.js';
+import { minimatch } from 'minimatch';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -10,30 +11,116 @@ import { parseChangesetFile } from './parse-changeset-file.js';
 import { VALID_BUMP_TYPES } from './validate-changeset-file.js';
 import type { WorkspacePackage } from './workspace-package-names.js';
 
-const IGNORED_PACKAGE_FILES = new Set(['CHANGELOG.md']);
-const IGNORED_PACKAGE_PATH_PATTERNS = [
-  /(?:^|\/)(?:docs|tests|__tests__)\//u,
-  /\.(?:test|spec)\.[^/]+$/u,
+const DEFAULT_CHANGED_FILE_PATTERNS: readonly string[] = [
+  '**',
+  '!CHANGELOG.md',
+  '!docs/**',
+  '!**/docs/**',
+  '!tests/**',
+  '!**/tests/**',
+  '!__tests__/**',
+  '!**/__tests__/**',
+  '!**/*.test.*',
+  '!**/*.spec.*',
 ];
 
 export type CheckChangedPackagesOptions = {
   repositoryDirectory: string;
   since: string;
   workspaces: readonly WorkspacePackage[];
+  changedFilePatterns?: readonly string[] | undefined;
 };
 
 /**
- * Checks whether a path relative to a workspace directory does not affect
- * consumers.
+ * Checks whether a package-relative file path matches `changedFilePatterns`
+ * using ordered `!` negation semantics.
  *
  * @param relativePath - The file path relative to the workspace directory.
- * @returns Whether changes to the file can be ignored.
+ * @param changedFilePatterns - Ordered glob patterns, where `!` excludes matches.
+ * @returns Whether changes to the file count as package changes.
  */
-function isIgnoredPackageFile(relativePath: string): boolean {
-  return (
-    IGNORED_PACKAGE_FILES.has(relativePath) ||
-    IGNORED_PACKAGE_PATH_PATTERNS.some((pattern) => pattern.test(relativePath))
+function isIncludedPackageFile(
+  relativePath: string,
+  changedFilePatterns: readonly string[],
+): boolean {
+  let isIncluded = false;
+
+  for (const pattern of changedFilePatterns) {
+    if (pattern.startsWith('!')) {
+      if (isIncluded && minimatch(relativePath, pattern.slice(1))) {
+        isIncluded = false;
+      }
+    } else if (!isIncluded && minimatch(relativePath, pattern)) {
+      isIncluded = true;
+    }
+  }
+
+  return isIncluded;
+}
+
+/**
+ * Reads `changedFilePatterns` from `.changeset/config.json`, falling back to
+ * {@link DEFAULT_CHANGED_FILE_PATTERNS} when the config or field is absent.
+ *
+ * @param repositoryDirectory - The repository root directory.
+ * @returns The configured or default changed-file patterns.
+ */
+async function readChangedFilePatterns(
+  repositoryDirectory: string,
+): Promise<readonly string[]> {
+  const configPath = path.join(
+    repositoryDirectory,
+    '.changeset',
+    'config.json',
   );
+  let rawContent: string;
+  try {
+    rawContent = await readFile(configPath, 'utf8');
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return DEFAULT_CHANGED_FILE_PATTERNS;
+    }
+    throw new Error(
+      'Could not read Changesets configuration at .changeset/config.json.',
+      { cause: error },
+    );
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawContent);
+  } catch (error) {
+    throw new Error(
+      'Could not parse Changesets configuration at .changeset/config.json.',
+      { cause: error },
+    );
+  }
+
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new Error(
+      'Expected .changeset/config.json to contain a JSON object.',
+    );
+  }
+
+  if (
+    !('changedFilePatterns' in parsed) ||
+    parsed.changedFilePatterns === undefined
+  ) {
+    return DEFAULT_CHANGED_FILE_PATTERNS;
+  }
+
+  if (
+    !Array.isArray(parsed.changedFilePatterns) ||
+    !parsed.changedFilePatterns.every(
+      (pattern): pattern is string => typeof pattern === 'string',
+    )
+  ) {
+    throw new Error(
+      'Expected changedFilePatterns in .changeset/config.json to be an array of strings.',
+    );
+  }
+
+  return parsed.changedFilePatterns;
 }
 
 /**
@@ -104,26 +191,51 @@ async function getMergeBase(
 }
 
 /**
- * Lists repository-relative files changed between `mergeBase` and `HEAD`.
+ * Lists repository-relative files changed between `mergeBase` and `HEAD`,
+ * separating all changed paths from added, modified, renamed, or copied target
+ * paths.
  *
  * @param repositoryDirectory - The repository root directory.
  * @param mergeBase - The merge-base commit SHA.
- * @param addedOrModifiedOnly - Whether to restrict to added or modified files.
- * @returns The changed file paths.
+ * @returns All changed file paths and added or modified target paths.
  */
-async function getChangedFiles(
+async function getDiffFiles(
   repositoryDirectory: string,
   mergeBase: string,
-  addedOrModifiedOnly: boolean,
-): Promise<string[]> {
-  const args = addedOrModifiedOnly
-    ? ['diff', '--name-only', '--diff-filter=AM', mergeBase, 'HEAD']
-    : ['diff', '--name-only', mergeBase, 'HEAD'];
-  const { stdout } = await execa('git', args, { cwd: repositoryDirectory });
-  return stdout
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '');
+): Promise<{ changedFiles: string[]; addedModifiedFiles: string[] }> {
+  const { stdout } = await execa(
+    'git',
+    ['diff', '--name-status', '-z', mergeBase, 'HEAD'],
+    { cwd: repositoryDirectory },
+  );
+
+  const tokens = stdout.split('\0');
+  const changedFiles: string[] = [];
+  const addedModifiedFiles: string[] = [];
+
+  for (let index = 0; index < tokens.length; index += 1) {
+    const status = tokens[index];
+    if (status === '') {
+      continue;
+    }
+
+    if (status.startsWith('R') || status.startsWith('C')) {
+      const oldPath = tokens[index + 1];
+      const newPath = tokens[index + 2];
+      index += 2;
+      changedFiles.push(oldPath, newPath);
+      addedModifiedFiles.push(newPath);
+    } else {
+      const filePath = tokens[index + 1];
+      index += 1;
+      changedFiles.push(filePath);
+      if (status === 'A' || status === 'M') {
+        addedModifiedFiles.push(filePath);
+      }
+    }
+  }
+
+  return { changedFiles, addedModifiedFiles };
 }
 
 /**
@@ -183,12 +295,15 @@ function matchWorkspace(
  * @param options.repositoryDirectory - The repository root directory.
  * @param options.since - The base git ref or commit SHA.
  * @param options.workspaces - All discovered workspace packages.
+ * @param options.changedFilePatterns - Optional glob patterns overriding
+ * `.changeset/config.json`.
  * @returns Diagnostics for changed packages without a Changeset.
  */
 export async function checkChangedPackages({
   repositoryDirectory,
   since,
   workspaces,
+  changedFilePatterns,
 }: CheckChangedPackagesOptions): Promise<LintDiagnostic[]> {
   const publicWorkspaces = workspaces
     .filter(({ isPrivate }) => !isPrivate)
@@ -206,11 +321,14 @@ export async function checkChangedPackages({
     return [];
   }
 
-  const mergeBase = await getMergeBase(repositoryDirectory, since);
-  const [changedFiles, addedModifiedFiles] = await Promise.all([
-    getChangedFiles(repositoryDirectory, mergeBase, false),
-    getChangedFiles(repositoryDirectory, mergeBase, true),
+  const [mergeBase, resolvedPatterns] = await Promise.all([
+    getMergeBase(repositoryDirectory, since),
+    changedFilePatterns ?? readChangedFilePatterns(repositoryDirectory),
   ]);
+  const { changedFiles, addedModifiedFiles } = await getDiffFiles(
+    repositoryDirectory,
+    mergeBase,
+  );
 
   const changedPackages = new Set<string>();
   for (const filePath of changedFiles) {
@@ -219,7 +337,7 @@ export async function checkChangedPackages({
       continue;
     }
 
-    if (isIgnoredPackageFile(match.relativePath)) {
+    if (!isIncludedPackageFile(match.relativePath, resolvedPatterns)) {
       continue;
     }
 
