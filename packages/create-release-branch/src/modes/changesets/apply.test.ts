@@ -250,6 +250,71 @@ describe('apply', () => {
       );
     });
 
+    it('keeps the tags from before a package rename that the changelog:update script declares', async () => {
+      const project = buildMockProject({
+        ...PROJECT,
+        workspacePackages: {
+          ...PROJECT.workspacePackages,
+          a: buildMockPackage('a', '1.0.0', {
+            unvalidatedManifest: {
+              scripts: {
+                'changelog:update':
+                  '../../scripts/update-changelog.sh a --version-before-package-rename 1.0.0 --tag-prefix-before-package-rename old-a@',
+              },
+            },
+          }),
+        },
+      });
+      mockChangelogs({
+        a: buildChangelog(`
+          ## [Unreleased]
+
+          ## [1.0.1]
+
+          ### Fixed
+
+          - Fix a and extend b ([#20](https://repo.url/pull/20))
+
+          ## [1.0.0]
+
+          ### Added
+
+          - Initial release
+
+          [Unreleased]: https://repo.url/compare/old-a@1.0.0...HEAD
+          [1.0.0]: https://repo.url/releases/tag/old-a@1.0.0
+        `),
+      });
+      vi.when(vi.mocked(getFormatter)).calledWith('oxfmt').thenReturn(oxfmt);
+
+      await applyChangesetsRelease({
+        project,
+        data: buildPlanData(),
+        newRootVersion: '2.0.0',
+        formatter: 'oxfmt',
+      });
+
+      expect(writeFile).toHaveBeenCalledWith(
+        project.workspacePackages.a.changelogPath,
+        buildChangelog(`
+          ## [1.0.1]
+
+          ### Fixed
+
+          - Fix a and extend b ([#20](https://repo.url/pull/20))
+
+          ## [1.0.0]
+
+          ### Added
+
+          - Initial release
+
+          [1.0.1]: https://repo.url/compare/old-a@1.0.0...a@1.0.1
+          [1.0.0]: https://repo.url/releases/tag/old-a@1.0.0
+        `),
+      );
+    });
+
     it('does not write a changelog for a bumped package that has none', async () => {
       await applyRelease();
 
