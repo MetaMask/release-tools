@@ -15,6 +15,7 @@ import {
   UnvalidatedPackageManifest,
   ValidatedPackageManifest,
 } from './package-manifest.js';
+import { getPackageRenameOption } from './package-rename.js';
 import { Project } from './project.js';
 
 const MANIFEST_FILE_NAME = 'package.json';
@@ -144,6 +145,7 @@ export async function migrateUnreleasedChangelogChangesToRelease({
     repoUrl: repositoryUrl,
     tagPrefix: `${pkg.validatedManifest.name}@`,
     formatter: getFormatter(formatter),
+    ...getPackageRenameOption(pkg.unvalidatedManifest),
   });
 
   changelog.addRelease({ version });
@@ -195,6 +197,7 @@ export async function updatePackageChangelog({
     repoUrl: repositoryUrl,
     tagPrefixes: [`${pkg.validatedManifest.name}@`, 'v'],
     formatter: getFormatter(formatter),
+    ...getPackageRenameOption(pkg.unvalidatedManifest),
   });
 
   if (!newChangelogContent) {
