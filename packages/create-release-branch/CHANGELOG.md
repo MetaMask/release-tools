@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Open the editor on the release spec without a shell, so paths with spaces or shell characters are passed as-is ([#156](https://github.com/MetaMask/release-tools/pull/156))
 - Support editor commands with arguments in `EDITOR`, such as `idea --wait` ([#158](https://github.com/MetaMask/release-tools/pull/158))
+- Keep the tags from before a package rename in changelog links, when the package's `changelog:update` script passes `--version-before-package-rename` and `--tag-prefix-before-package-rename` ([#183](https://github.com/MetaMask/release-tools/pull/183))
 
 ## [4.2.4]
 

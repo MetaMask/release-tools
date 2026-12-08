@@ -87,3 +87,19 @@ Changesets mode has these requirements:
 - Changesets pre mode must be off. To exit pre mode, run `changeset pre exit`.
 - The `.changeset` directory must not have uncommitted changes. The tool checks this before it makes the first commit of the release, and again before it writes the release.
 - The interactive UI (`--interactive`) does not support Changesets mode yet. Edit the release spec in your editor instead.
+
+## Renamed packages
+
+The tool rewrites the link reference definitions at the end of each changelog it updates, using the current package name as the tag prefix. If a package was renamed, its tags from before the rename have a different prefix. Pass `--version-before-package-rename` and `--tag-prefix-before-package-rename` to `auto-changelog` in the package's `changelog:update` script, and the tool keeps those tags:
+
+```
+# packages/foo/package.json
+{
+  "name": "@consensys/foo",
+  "scripts": {
+    "changelog:update": "../../scripts/update-changelog.sh @consensys/foo --version-before-package-rename 1.0.0 --tag-prefix-before-package-rename @metamask/foo@"
+  }
+}
+```
+
+The tool uses the rename only if the script passes both flags and the version is valid SemVer.

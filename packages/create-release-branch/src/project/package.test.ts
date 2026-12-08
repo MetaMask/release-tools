@@ -250,6 +250,90 @@ describe('package', () => {
       });
     });
 
+    it('keeps the tags from before a package rename that the changelog:update script declares', async () => {
+      await withSandbox(async (sandbox) => {
+        const project = buildMockProject({
+          repositoryUrl: 'https://repo.url',
+        });
+        const changelogPath = path.join(sandbox.directoryPath, 'CHANGELOG.md');
+        const packageReleasePlan = {
+          package: buildMockPackage('@consensys/foo', {
+            directoryPath: sandbox.directoryPath,
+            manifestPath: path.join(sandbox.directoryPath, 'package.json'),
+            unvalidatedManifest: {
+              scripts: {
+                'changelog:update':
+                  '../../scripts/update-changelog.sh @consensys/foo --version-before-package-rename 1.0.0 --tag-prefix-before-package-rename @metamask/foo@',
+              },
+            },
+            changelogPath,
+          }),
+          newVersion: '2.0.0',
+        };
+
+        await fs.promises.writeFile(
+          changelogPath,
+          buildChangelog(`
+            ## [Unreleased]
+            ### Changed
+            - Rename package to @consensys/foo
+
+            ## [1.0.0]
+            ### Changed
+            - Something else
+
+            ## [0.1.0]
+            ### Added
+            - Initial release
+
+            [Unreleased]: https://repo.url/compare/@metamask/foo@1.0.0...HEAD
+            [1.0.0]: https://repo.url/compare/@metamask/foo@0.1.0...@metamask/foo@1.0.0
+            [0.1.0]: https://repo.url/releases/tag/@metamask/foo@0.1.0
+          `),
+        );
+
+        await updatePackage({
+          project,
+          packageReleasePlan,
+          formatter: 'prettier',
+        });
+
+        const newChangelogContent = await fs.promises.readFile(
+          changelogPath,
+          'utf8',
+        );
+
+        expect(newChangelogContent).toBe(
+          buildChangelog(`
+            ## [Unreleased]
+
+            ## [2.0.0]
+
+            ### Changed
+
+            - Rename package to @consensys/foo
+
+            ## [1.0.0]
+
+            ### Changed
+
+            - Something else
+
+            ## [0.1.0]
+
+            ### Added
+
+            - Initial release
+
+            [Unreleased]: https://repo.url/compare/@consensys/foo@2.0.0...HEAD
+            [2.0.0]: https://repo.url/compare/@metamask/foo@1.0.0...@consensys/foo@2.0.0
+            [1.0.0]: https://repo.url/compare/@metamask/foo@0.1.0...@metamask/foo@1.0.0
+            [0.1.0]: https://repo.url/releases/tag/@metamask/foo@0.1.0
+          `),
+        );
+      });
+    });
+
     it("throws if reading the package's changelog fails in an unexpected way", async () => {
       await withSandbox(async (sandbox) => {
         const project = buildMockProject();
@@ -323,6 +407,56 @@ describe('package', () => {
             formatter: expect.any(Function) as (
               content: string,
             ) => Promise<string>,
+          })
+          .thenResolve('new changelog');
+        await fs.promises.writeFile(changelogPath, 'existing changelog');
+
+        const result = await updatePackageChangelog({
+          project,
+          package: pkg,
+          formatter: 'prettier',
+        });
+
+        const newChangelogContent = await fs.promises.readFile(
+          changelogPath,
+          'utf8',
+        );
+        expect(newChangelogContent).toBe('new changelog');
+        expect(result).toBe('updated');
+      });
+    });
+
+    it('passes the package rename that the changelog:update script declares', async () => {
+      await withSandbox(async (sandbox) => {
+        const project = buildMockProject({
+          repositoryUrl: 'https://repo.url',
+        });
+        const changelogPath = path.join(sandbox.directoryPath, 'CHANGELOG.md');
+        const pkg = buildMockPackage('@consensys/foo', {
+          directoryPath: sandbox.directoryPath,
+          manifestPath: path.join(sandbox.directoryPath, 'package.json'),
+          unvalidatedManifest: {
+            scripts: {
+              'changelog:update':
+                '../../scripts/update-changelog.sh @consensys/foo --version-before-package-rename 1.0.0 --tag-prefix-before-package-rename @metamask/foo@',
+            },
+          },
+          changelogPath,
+        });
+        vi.when(vi.spyOn(autoChangelog, 'updateChangelog'))
+          .calledWith({
+            changelogContent: 'existing changelog',
+            isReleaseCandidate: false,
+            projectRootDirectory: sandbox.directoryPath,
+            repoUrl: 'https://repo.url',
+            tagPrefixes: ['@consensys/foo@', 'v'],
+            formatter: expect.any(Function) as (
+              content: string,
+            ) => Promise<string>,
+            packageRename: {
+              versionBeforeRename: '1.0.0',
+              tagPrefixBeforeRename: '@metamask/foo@',
+            },
           })
           .thenResolve('new changelog');
         await fs.promises.writeFile(changelogPath, 'existing changelog');

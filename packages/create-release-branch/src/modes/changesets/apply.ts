@@ -14,6 +14,7 @@ import {
   describeError,
   UserFacingError,
 } from '../../core/user-facing-error.js';
+import { getPackageRenameOption } from '../../project/package-rename.js';
 import { getFormatter } from '../../project/package.js';
 import type { Project } from '../../project/project.js';
 import {
@@ -115,7 +116,8 @@ async function readPackageChangelog(
   project: Project,
   packageName: string,
 ): Promise<ParsedPackageChangelog | undefined> {
-  const { changelogPath } = project.workspacePackages[packageName];
+  const { changelogPath, unvalidatedManifest } =
+    project.workspacePackages[packageName];
   // A package without a changelog yet (such as on its first release) is allowed
   // so `applyReleasePlan` can create `CHANGELOG.md` for it.
   if (!(await fileExists(changelogPath))) {
@@ -129,6 +131,7 @@ async function readPackageChangelog(
       repoUrl: project.repositoryUrl,
       tagPrefix: `${packageName}@`,
       allowMissingUnreleasedSection: true,
+      ...getPackageRenameOption(unvalidatedManifest),
     });
     return {
       name: packageName,
@@ -259,7 +262,8 @@ async function rewriteChangelog({
   packageName: string;
   formatter: Formatter;
 }): Promise<void> {
-  const { changelogPath } = project.workspacePackages[packageName];
+  const { changelogPath, unvalidatedManifest } =
+    project.workspacePackages[packageName];
   // Skip if changelog generation was disabled (e.g. `changelog: false`).
   // Throwing here after `applyReleasePlan` would leave partial release changes.
   if (!(await fileExists(changelogPath))) {
@@ -272,6 +276,7 @@ async function rewriteChangelog({
     formatter: getFormatter(formatter),
     allowMissingUnreleasedSection: true,
     removeEmptyUnreleasedSection: true,
+    ...getPackageRenameOption(unvalidatedManifest),
   });
   await writeFile(changelogPath, await changelog.toString());
 }
