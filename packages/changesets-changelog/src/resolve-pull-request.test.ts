@@ -15,7 +15,8 @@ const mockedExeca = vi.mocked(execa);
 
 const changeset = {
   id: 'quick-lions-devour',
-  summary: '## Added\n\n- Add a feature',
+  metadata: { category: 'Added' },
+  summary: 'Add a feature',
   releases: [{ name: 'pkg-a', type: 'minor' }],
   commit: 'abc1234',
 } as NewChangesetWithCommit;
@@ -39,6 +40,34 @@ describe('extractPullRequestNumber', () => {
 describe('getPullRequestLink', () => {
   beforeEach(() => {
     mockedExeca.mockReset();
+  });
+
+  it('uses the explicit pull request instead of the changeset commit', async () => {
+    expect(
+      await getPullRequestLink(
+        { ...changeset, metadata: { category: 'Added', pullRequest: 5678 } },
+        'MetaMask/core',
+      ),
+    ).toBe('[#5678](https://github.com/MetaMask/core/pull/5678)');
+    expect(mockedExeca).not.toHaveBeenCalled();
+  });
+
+  it('uses the explicit pull request even without a commit', async () => {
+    const withoutCommit = { ...changeset, metadata: { pullRequest: 5678 } };
+    delete withoutCommit.commit;
+    expect(await getPullRequestLink(withoutCommit, 'MetaMask/core')).toBe(
+      '[#5678](https://github.com/MetaMask/core/pull/5678)',
+    );
+  });
+
+  it('rejects invalid explicit pull requests before looking up the commit', async () => {
+    await expect(
+      getPullRequestLink(
+        { ...changeset, metadata: { pullRequest: '#5678' } },
+        'MetaMask/core',
+      ),
+    ).rejects.toThrow('`_.pullRequest`');
+    expect(mockedExeca).not.toHaveBeenCalled();
   });
 
   it('reads the commit subject and returns a pull request link', async () => {

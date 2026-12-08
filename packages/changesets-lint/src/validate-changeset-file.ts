@@ -2,6 +2,7 @@ import type { VersionType } from '@changesets/types';
 import {
   GrammarError,
   parseChangesetCategory,
+  parseChangesetPullRequest,
   parseChangesetSummary,
 } from '@metamask/changesets-utils';
 
@@ -125,6 +126,11 @@ export function validateChangesetFile({
       path,
       () => parseChangesetCategory(parsed.category?.value),
       parsed.category?.line,
+    ),
+    ...getGrammarDiagnostics(
+      path,
+      () => parseChangesetPullRequest(parsed.pullRequest?.value),
+      parsed.pullRequest?.line,
     ),
     ...getGrammarDiagnostics(
       path,

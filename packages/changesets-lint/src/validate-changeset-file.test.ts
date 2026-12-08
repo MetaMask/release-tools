@@ -7,6 +7,52 @@ const path = '.changeset/example.md';
 const workspacePackageNames = new Set(['@metamask/example', '@metamask/other']);
 
 describe('validateChangesetFile', () => {
+  it('rejects an invalid pull request inherited from a YAML merge', () => {
+    expect(
+      validateChangesetFile({
+        path,
+        contents: changeset(
+          "'@metamask/example': patch\n_:\n  category: Fixed\n  !!merge <<: { pullRequest: bad }",
+          'Fix it',
+        ),
+        workspacePackageNames,
+      }),
+    ).toStrictEqual([
+      expect.objectContaining({ rule: 'invalid-pull-request', line: 3 }),
+    ]);
+  });
+
+  it('accepts a positive integer pull request number', () => {
+    expect(
+      validateChangesetFile({
+        path,
+        contents: changeset(
+          "'@metamask/example': patch\n_:\n  category: Fixed\n  pullRequest: 5678",
+          'Fix it',
+        ),
+        workspacePackageNames,
+      }),
+    ).toStrictEqual([]);
+  });
+
+  it.each(['0', '-1', '1.5', '"5678"', 'null', '9007199254740992'])(
+    'reports invalid pull request %s on its line',
+    (pullRequest) => {
+      expect(
+        validateChangesetFile({
+          path,
+          contents: changeset(
+            `'@metamask/example': patch\n_:\n  category: Fixed\n  pullRequest: ${pullRequest}`,
+            'Fix it',
+          ),
+          workspacePackageNames,
+        }),
+      ).toStrictEqual([
+        expect.objectContaining({ rule: 'invalid-pull-request', line: 5 }),
+      ]);
+    },
+  );
+
   it('accepts a category alongside unrelated metadata and a plain summary', () => {
     expect(
       validateChangesetFile({
@@ -60,6 +106,22 @@ describe('validateChangesetFile', () => {
 
     expect(diagnostics.map(({ rule }) => rule)).toStrictEqual([
       'invalid-bump-type',
+    ]);
+  });
+
+  it('reports an invalid pull request even when a package bump is also invalid', () => {
+    const diagnostics = validateChangesetFile({
+      path,
+      contents: changeset(
+        "'@metamask/example': invalid\n_:\n  category: Fixed\n  pullRequest: '5678'",
+        'Fix it',
+      ),
+      workspacePackageNames,
+    });
+
+    expect(diagnostics).toStrictEqual([
+      expect.objectContaining({ rule: 'invalid-bump-type' }),
+      expect.objectContaining({ rule: 'invalid-pull-request', line: 5 }),
     ]);
   });
 

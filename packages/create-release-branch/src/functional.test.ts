@@ -30,6 +30,7 @@ const SHARED_CHANGESET: ChangesetSpecification = {
   releases: { '@scope/a': 'patch', '@scope/d': 'minor' },
   metadata: {
     category: 'Fixed',
+    pullRequest: 5678,
     custom: { labels: ['shared'] },
   },
   summary: 'Fix a and extend d',
@@ -1157,7 +1158,7 @@ __metadata:
 
             ### Fixed
 
-            - Fix a and extend d (${buildPullRequestLink(SETUP_PULL_REQUEST)})
+            - Fix a and extend d (${buildPullRequestLink(5678)})
 
             ## [1.0.0]
 
@@ -1270,7 +1271,7 @@ __metadata:
           'eager-owls-fly.md',
         ]);
         expect(await environment.readFile('.changeset/eager-owls-fly.md')).toBe(
-          '---\n"@scope/d": minor\n_:\n  category: Fixed\n  custom:\n    labels:\n      - shared\n---\nFix a and extend d',
+          '---\n"@scope/d": minor\n_:\n  category: Fixed\n  pullRequest: 5678\n  custom:\n    labels:\n      - shared\n---\nFix a and extend d',
         );
         expect(await readStatus(environment)).toBe('');
 
@@ -1281,7 +1282,7 @@ __metadata:
         expect(
           await environment.readFileWithinPackage('d', 'CHANGELOG.md'),
         ).toContain(
-          `### Fixed\n\n- Fix a and extend d (${buildPullRequestLink(SETUP_PULL_REQUEST)})`,
+          `### Fixed\n\n- Fix a and extend d (${buildPullRequestLink(5678)})`,
         );
         expect(await listChangesetDirectory(environment)).toStrictEqual([
           'config.json',

@@ -8,3 +8,4 @@ export {
 } from './restore-residual-changesets.js';
 export { parseChangesetSummary } from './parse-changeset-summary.js';
 export { parseChangesetCategory } from './parse-changeset-category.js';
+export { parseChangesetPullRequest } from './parse-changeset-pull-request.js';
