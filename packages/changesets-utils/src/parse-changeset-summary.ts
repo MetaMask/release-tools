@@ -1,157 +1,78 @@
-import { CATEGORIES } from './categories.js';
-import type { ChangesetCategory } from './categories.js';
 import { GrammarError } from './grammar-error.js';
 
-export type ParsedEntry = {
-  category: ChangesetCategory;
-  description: string;
-};
-
-const HEADING_PATTERN = new RegExp(
-  `^##[ \\t]+(${CATEGORIES.join('|')})[ \\t]*$`,
-  'iu',
-);
-const HEADING_LINE_PATTERN = /^#{1,6}(?:[ \t]+|$)/u;
-const LEVEL_TWO_HEADING_PATTERN = /^##[ \t]/u;
-const TOP_LEVEL_BULLET_PATTERN = /^-(?:[ \t].*)?$/u;
+// The outer `- ` marker needs at least two spaces of indentation for detail.
+const HEADING_PATTERN = /^ ?#{1,6}(?:[ \t]|$)/u;
+const LIST_MARKER_PATTERN = /^ ?(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/u;
+const FENCE_OPENING_PATTERN = /^( {0,3})(`{3,}(?=[^`]*$)|~{3,})/u;
+const FENCE_CLOSING_PATTERN = /^ {0,3}(`{3,}|~{3,})[ \t]*$/u;
 
 /**
- * Formats a list of items as a human-readable disjunction, e.g.
- * `` "`Added`, `Changed`, or `Fixed`" ``.
- *
- * @param items - The items to format.
- * @returns The formatted list.
- */
-function formatList(items: readonly string[]): string {
-  return new Intl.ListFormat('en', {
-    style: 'long',
-    type: 'disjunction',
-  }).format(items);
-}
-
-/**
- * Parses the single categorized entry from a changeset summary.
- *
- * The summary must start with a level-two `## <category>` heading followed by
- * exactly one top-level bullet. Sub-bullets and plain continuation lines are
- * preserved in the entry description.
+ * Reads a single changelog entry without a heading or outer list marker.
+ * The changelog formatter adds the outer marker when it renders the entry.
  *
  * @param summary - The Markdown summary to parse.
- * @returns The parsed entry.
+ * @returns The entry description with continuation lines indented for a list.
  * @throws {GrammarError} If the summary does not follow the supported grammar.
  */
-export function parseChangesetSummary(summary: string): ParsedEntry {
-  const lines = summary.split(/\r?\n/u);
-  let category: ChangesetCategory | undefined;
-  let headingLine = 1;
-  let entry: ParsedEntry | undefined;
-
-  for (const [index, rawLine] of lines.entries()) {
-    const lineNumber = index + 1;
-    const line = rawLine.trimEnd();
-
-    if (line.trim() === '') {
-      continue;
-    }
-
-    if ((entry || category) && HEADING_LINE_PATTERN.test(line)) {
-      throw new GrammarError(
-        'A changeset summary must contain exactly one category heading.',
-        lineNumber,
-        'multiple-headings',
-        'Put each entry in a separate changeset file.',
-      );
-    }
-
-    if (entry) {
-      if (TOP_LEVEL_BULLET_PATTERN.test(line)) {
-        throw new GrammarError(
-          'A changeset summary must contain exactly one top-level bullet.',
-          lineNumber,
-          'multiple-entries',
-          'Put each entry in a separate changeset file.',
-        );
-      }
-      entry.description += `\n${line}`;
-      continue;
-    }
-
-    if (category) {
-      if (TOP_LEVEL_BULLET_PATTERN.test(line)) {
-        const description = line.slice(1).replace(/^[ \t]+/u, '');
-        if (description === '') {
-          throw new GrammarError(
-            'The top-level bullet must contain non-empty entry text.',
-            lineNumber,
-            'empty-entry',
-            'Add entry text after `-`.',
-          );
-        }
-        entry = { category, description };
-        continue;
-      }
-      throw new GrammarError(
-        'The category heading must be followed by one top-level bullet.',
-        lineNumber,
-        'missing-entry',
-        'Add exactly one top-level bullet.',
-      );
-    }
-
-    if (!HEADING_LINE_PATTERN.test(line)) {
-      throw new GrammarError(
-        'The summary must start with a level-two category heading.',
-        lineNumber,
-        'missing-heading',
-        `Start with a level-two heading such as ${formatList(
-          CATEGORIES.map((name) => `\`## ${name}\``),
-        )}.`,
-      );
-    }
-
-    if (!LEVEL_TWO_HEADING_PATTERN.test(line)) {
-      throw new GrammarError(
-        'The category heading must use exactly two leading hashes.',
-        lineNumber,
-        'malformed-heading',
-        'Use a level-two heading such as `## Added`.',
-      );
-    }
-
-    const headingMatch = line.match(HEADING_PATTERN);
-    const canonicalCategory = CATEGORIES.find(
-      (candidate) =>
-        candidate.toLowerCase() === headingMatch?.[1].toLowerCase(),
-    );
-    if (!canonicalCategory) {
-      throw new GrammarError(
-        'The category heading must name a supported category.',
-        lineNumber,
-        'unknown-category',
-        `Use ${formatList(CATEGORIES.map((name) => `\`${name}\``))} as the category.`,
-      );
-    }
-
-    category = canonicalCategory;
-    headingLine = lineNumber;
-  }
-
-  if (!entry) {
-    if (category) {
-      throw new GrammarError(
-        'The category heading must be followed by one top-level bullet.',
-        headingLine,
-        'missing-entry',
-        'Add exactly one top-level bullet.',
-      );
-    }
+export function parseChangesetSummary(summary: string): string {
+  const lines = summary.trimEnd().split(/\r?\n/u);
+  const firstLineIndex = lines.findIndex((line) => line.trim() !== '');
+  if (firstLineIndex === -1) {
     throw new GrammarError(
       'The changeset summary is empty.',
       1,
       'empty-summary',
-      'Add a category heading and one entry bullet.',
+      'Add a description of the change.',
     );
   }
 
-  return entry;
+  const firstLine = lines[firstLineIndex].trimStart();
+  const entryLines = [firstLine, ...lines.slice(firstLineIndex + 1)];
+  const description: string[] = [];
+  let fence: { marker: string; padding: string } | undefined;
+  for (const [index, line] of entryLines.entries()) {
+    if (fence !== undefined) {
+      description.push(line === '' ? line : `${fence.padding}${line}`);
+      const closing = line.match(FENCE_CLOSING_PATTERN);
+      if (closing?.[1].startsWith(fence.marker)) {
+        fence = undefined;
+      }
+      continue;
+    }
+
+    if (index > 0) {
+      const opening = line.match(FENCE_OPENING_PATTERN);
+      if (opening) {
+        // Move the entire block together so indent-sensitive code stays valid.
+        const [, indent, marker] = opening;
+        const padding = ' '.repeat(Math.max(0, 2 - indent.length));
+        fence = { marker, padding };
+        description.push(`${padding}${line}`);
+        continue;
+      }
+    }
+
+    const lineNumber = firstLineIndex + index + 1;
+    if (HEADING_PATTERN.test(line)) {
+      throw new GrammarError(
+        'The changeset summary must not contain a top-level heading.',
+        lineNumber,
+        'unexpected-heading',
+        'Set the category in frontmatter under `_.category`.',
+      );
+    }
+    if (LIST_MARKER_PATTERN.test(line)) {
+      throw new GrammarError(
+        'The changeset summary must not contain a top-level list item.',
+        lineNumber,
+        'unexpected-list-item',
+        'Remove the outer list marker or indent the item if it adds detail.',
+      );
+    }
+    const shouldKeepIndent =
+      index === 0 || /^\s*$/u.test(line) || /^(?: {2}|\t)/u.test(line);
+    description.push(shouldKeepIndent ? line : `  ${line}`);
+  }
+
+  return description.join('\n');
 }

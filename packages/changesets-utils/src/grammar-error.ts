@@ -1,5 +1,5 @@
 /**
- * An error thrown when a Changeset summary violates the summary grammar.
+ * An error thrown when a changeset has an invalid category or summary.
  *
  * Carries structured details so consumers can surface precise diagnostics:
  * the 1-based source line, a stable machine-readable rule identifier, and a
@@ -7,13 +7,13 @@
  */
 export class GrammarError extends Error {
   /**
-   * The 1-based line number in the summary where the violation occurred.
+   * The 1-based line number within the input checked by the parser.
    */
   readonly line: number;
 
   /**
    * A stable, machine-readable identifier for the violated grammar rule
-   * (e.g. `'unknown-category'`).
+   * (e.g. `'invalid-category'`).
    */
   readonly rule: string;
 

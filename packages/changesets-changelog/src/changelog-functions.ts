@@ -4,15 +4,17 @@ import type {
   ModCompWithPackage,
   NewChangesetWithCommit,
 } from '@changesets/types';
-import { parseChangesetSummary } from '@metamask/changesets-utils';
+import {
+  parseChangesetCategory,
+  parseChangesetSummary,
+} from '@metamask/changesets-utils';
 
 import { getChangelogOptions } from './options.js';
 import { getPullRequestLink } from './resolve-pull-request.js';
 
 /**
- * Formats one categorized changeset as a Markdown changelog line. The line
- * has no pull request link if the commit of the changeset has no pull request
- * number in its subject.
+ * Formats a changeset as a Markdown changelog line with a pull request link
+ * when the frontmatter or commit subject supplies a number.
  *
  * @param changeset - The changeset to format.
  * @param type - The release's version bump type.
@@ -24,7 +26,8 @@ export const getReleaseLine: GetReleaseLine = async (
   type,
   changelogOpts,
 ) => {
-  const { description } = parseChangesetSummary(changeset.summary);
+  parseChangesetCategory(changeset.metadata?.category);
+  const description = parseChangesetSummary(changeset.summary);
   const { repository, cwd } = getChangelogOptions(changelogOpts);
   const pullRequestLink = await getPullRequestLink(changeset, repository, cwd);
   const [firstLine, ...remainingLines] = description.split('\n');
@@ -49,7 +52,7 @@ export function categorizeReleaseLine(
   line: string,
   changeset: NewChangesetWithCommit,
 ): { category: string; line: string }[] {
-  const { category } = parseChangesetSummary(changeset.summary);
+  const category = parseChangesetCategory(changeset.metadata?.category);
   return [{ category, line }];
 }
 

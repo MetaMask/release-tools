@@ -1,6 +1,7 @@
 import type { VersionType } from '@changesets/types';
 import {
   GrammarError,
+  parseChangesetCategory,
   parseChangesetSummary,
 } from '@metamask/changesets-utils';
 
@@ -118,22 +119,53 @@ export function validateChangesetFile({
     }
   }
 
+  return [
+    ...diagnostics,
+    ...getGrammarDiagnostics(
+      path,
+      () => parseChangesetCategory(parsed.category?.value),
+      parsed.category?.line,
+    ),
+    ...getGrammarDiagnostics(
+      path,
+      () => parseChangesetSummary(parsed.summary),
+      parsed.summaryStartLine,
+    ),
+  ];
+}
+
+/**
+ * Converts a shared grammar error to a diagnostic at the original file line.
+ *
+ * @param path - The changeset path.
+ * @param parse - The grammar check.
+ * @param startLine - The first line of the checked input, when known.
+ * @returns The diagnostic, if the check failed.
+ */
+function getGrammarDiagnostics(
+  path: string,
+  parse: () => void,
+  startLine?: number,
+): LintDiagnostic[] {
   try {
-    parseChangesetSummary(parsed.summary);
+    parse();
+    return [];
   } catch (error) {
-    /* istanbul ignore if -- The summary parser's public contract only throws GrammarError. */
+    /* istanbul ignore if -- Shared grammar checks only throw GrammarError. */
     if (!(error instanceof GrammarError)) {
       throw error;
     }
 
-    diagnostics.push({
-      path,
-      line: parsed.summaryStartLine + error.line - 1,
-      rule: error.rule,
-      message: error.message,
-      hint: error.hint,
-    });
+    return [
+      {
+        path,
+        ...(startLine === undefined
+          ? {}
+          : { line: startLine + error.line - 1 }),
+        rule: error.rule,
+        message: error.message,
+        hint: error.hint,
+      },
+    ];
   }
-
-  return diagnostics;
 }

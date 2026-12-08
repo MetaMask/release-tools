@@ -49,7 +49,8 @@ const PROJECT = buildMockProject({
  */
 const SHARED_CHANGESET: NewChangeset = {
   id: 'eager-owls-fly',
-  summary: '## Fixed\n\n- Fix a and extend b',
+  metadata: { category: 'Fixed' },
+  summary: 'Fix a and extend b',
   releases: [
     { name: 'a', type: 'patch' },
     { name: 'b', type: 'minor' },

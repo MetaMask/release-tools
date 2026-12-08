@@ -142,6 +142,7 @@ cat "${releaseSpecificationPath}" > "$1"
     const env = {
       EDITOR: releaseSpecificationEditorPath,
     };
+    await this.localRepo.installChangesetsChangelog();
     const result = await this.localRepo.runCommand(TSX_PATH, args, { env });
 
     debug(

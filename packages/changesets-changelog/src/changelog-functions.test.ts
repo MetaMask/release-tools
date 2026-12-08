@@ -21,7 +21,8 @@ const mockedGetPullRequestLink = vi.mocked(getPullRequestLink);
 
 const changeset: NewChangesetWithCommit = {
   id: 'quick-lions-devour',
-  summary: '## Added\n\n- Add a feature\n  - Preserve this detail',
+  metadata: { category: 'added' },
+  summary: 'Add a feature\n  - Preserve this detail',
   releases: [{ name: 'pkg-a', type: 'minor' }],
   commit: 'abc1234',
 };
@@ -67,10 +68,55 @@ describe('getReleaseLine', () => {
       '- Add a feature\n  - Preserve this detail',
     );
   });
+
+  it('keeps a second paragraph inside the changelog list item', async () => {
+    mockedGetPullRequestLink.mockResolvedValue(undefined);
+    expect(
+      await getReleaseLine(
+        { ...changeset, summary: 'Add a feature.\n\nThis also works offline.' },
+        'minor',
+        options,
+      ),
+    ).toBe('- Add a feature.\n\n  This also works offline.');
+  });
+
+  it('preserves indentation inside an unindented code fence', async () => {
+    mockedGetPullRequestLink.mockResolvedValue(undefined);
+    expect(
+      await getReleaseLine(
+        {
+          ...changeset,
+          summary:
+            'Show the example.\n\n```python\nif ready:\n  run()\n```\n\nMore detail.',
+        },
+        'minor',
+        options,
+      ),
+    ).toBe(
+      '- Show the example.\n\n  ```python\n  if ready:\n    run()\n  ```\n\n  More detail.',
+    );
+  });
+
+  it('preserves an indented fence and ignores shorter matching markers inside it', async () => {
+    mockedGetPullRequestLink.mockResolvedValue(undefined);
+    expect(
+      await getReleaseLine(
+        {
+          ...changeset,
+          summary:
+            'Show the example.\n\n  ~~~~text\n  ~~~\n  ~~~~\n\nMore detail.',
+        },
+        'minor',
+        options,
+      ),
+    ).toBe(
+      '- Show the example.\n\n  ~~~~text\n  ~~~\n  ~~~~\n\n  More detail.',
+    );
+  });
 });
 
 describe('categorizeReleaseLine', () => {
-  it('assigns a rendered line to the summary category', () => {
+  it('assigns a rendered line to the canonical frontmatter category', () => {
     expect(categorizeReleaseLine('- Add a feature', changeset)).toStrictEqual([
       { category: 'Added', line: '- Add a feature' },
     ]);

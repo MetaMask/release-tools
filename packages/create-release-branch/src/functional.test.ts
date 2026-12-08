@@ -28,7 +28,11 @@ const SETUP_PULL_REQUEST = 20;
 const SHARED_CHANGESET: ChangesetSpecification = {
   id: 'eager-owls-fly',
   releases: { '@scope/a': 'patch', '@scope/d': 'minor' },
-  summary: '## Fixed\n\n- Fix a and extend d',
+  metadata: {
+    category: 'Fixed',
+    custom: { labels: ['shared'] },
+  },
+  summary: 'Fix a and extend d',
 };
 
 describe('create-release-branch (functional)', () => {
@@ -1266,9 +1270,22 @@ __metadata:
           'eager-owls-fly.md',
         ]);
         expect(await environment.readFile('.changeset/eager-owls-fly.md')).toBe(
-          `---\n"@scope/d": minor\n---\n${SHARED_CHANGESET.summary}`,
+          '---\n"@scope/d": minor\n_:\n  category: Fixed\n  custom:\n    labels:\n      - shared\n---\nFix a and extend d',
         );
         expect(await readStatus(environment)).toBe('');
+
+        await environment.runTool({
+          releaseSpecification: { packages: { d: 'minor' } },
+        });
+
+        expect(
+          await environment.readFileWithinPackage('d', 'CHANGELOG.md'),
+        ).toContain(
+          `### Fixed\n\n- Fix a and extend d (${buildPullRequestLink(SETUP_PULL_REQUEST)})`,
+        );
+        expect(await listChangesetDirectory(environment)).toStrictEqual([
+          'config.json',
+        ]);
       });
     });
 
@@ -1352,7 +1369,7 @@ __metadata:
       await withChangesetsMonorepo({}, async (environment) => {
         await environment.writeFile(
           '.changeset/quiet-foxes-hide.md',
-          '---\n"@scope/a": patch\n---\n\n## Fixed\n\n- Fix a again\n',
+          '---\n"@scope/a": patch\n_:\n  category: Fixed\n---\n\nFix a again\n',
         );
 
         const promise = environment.runTool({
@@ -1377,7 +1394,7 @@ __metadata:
       await withChangesetsMonorepo({}, async (environment) => {
         await environment.writeFile(
           '.changeset/quiet-foxes-hide.md',
-          '---\n"@scope/a": patch\n---\n\n## Fixed\n\n- Fix a again\n',
+          '---\n"@scope/a": patch\n_:\n  category: Fixed\n---\n\nFix a again\n',
         );
         await environment.createCommit('Add a changeset for a');
 
@@ -1652,12 +1669,14 @@ async function withChangesetsMonorepo<CallbackReturnValue>(
         {
           id: 'brave-cats-sing',
           releases: { '@scope/a': 'minor' },
-          summary: '## Added\n\n- Add a feature to a',
+          metadata: { category: 'Added' },
+          summary: 'Add a feature to a',
         },
         {
           id: 'calm-dogs-run',
           releases: { '@scope/b': 'major' },
-          summary: '## Removed\n\n- Remove the old API of b',
+          metadata: { category: 'Removed' },
+          summary: 'Remove the old API of b',
         },
         SHARED_CHANGESET,
         ...changesets,

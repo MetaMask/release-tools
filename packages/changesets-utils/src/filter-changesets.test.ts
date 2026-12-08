@@ -14,7 +14,8 @@ describe('filterChangesets', () => {
   it('keeps releases for selected packages', () => {
     const changeset: NewChangesetWithCommit = {
       id: 'entry-one',
-      summary: '## Added\n\n- New feature',
+      metadata: { category: 'Added' },
+      summary: 'New feature',
       releases: [
         { name: '@scope/one', type: 'minor' },
         { name: '@scope/two', type: 'patch' },

@@ -22,7 +22,7 @@ The command runs linting by default; no `lint` subcommand is needed. Use `--help
 
 The command reads workspace package names through Yarn's APIs, including private packages and the root package if it has a name. It skips unnamed packages and does not need Yarn on `PATH`.
 
-The command validates every regular `.md` file directly in `.changeset/`, except `README.md`, in filename order. It checks package names, bump types, and the summary grammar from `@metamask/changesets-utils`. It does not use Git to select files or inspect nested directories such as `.changeset/pre/`. It does not edit files.
+The command validates every regular `.md` file directly in `.changeset/`, except `README.md`, in filename order. It checks package names, bump types, the category in `_.category` in YAML frontmatter, and the summary body. See the [changeset format](https://github.com/MetaMask/release-tools/blob/main/packages/create-release-branch/docs/setup.md#changesets-mode). The command does not use Git to select files or inspect nested directories such as `.changeset/pre/`. It does not edit files.
 
 To check whether changed non-private workspace packages have matching Changesets, run the `check-packages` subcommand:
 
@@ -37,7 +37,7 @@ The command shows progress on stdout while discovering workspace packages and va
 Each diagnostic appears on stdout as one line:
 
 ```text
-✖ .changeset/example.md:6: Unsupported category. (Fix: Use Added or Fixed.)
+✖ .changeset/example.md:4: The changeset frontmatter category is not supported. (Fix: Set `_.category` to one of: Added, Changed, Deprecated, Removed, Fixed, Security.)
 ```
 
 Line numbers and fix suggestions appear when available. Progress labels are dim, success symbols are green, and diagnostic and error symbols are red when the output stream supports color. Set `FORCE_COLOR=0` to disable color.

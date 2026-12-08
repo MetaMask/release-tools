@@ -6,11 +6,106 @@ import { validateChangesetFile } from './validate-changeset-file.js';
 const path = '.changeset/example.md';
 const workspacePackageNames = new Set(['@metamask/example', '@metamask/other']);
 
-function changeset(frontmatter: string, summary: string): string {
-  return `---\n${frontmatter}\n---\n\n${summary}`;
-}
-
 describe('validateChangesetFile', () => {
+  it('accepts a category alongside unrelated metadata and a plain summary', () => {
+    expect(
+      validateChangesetFile({
+        path,
+        contents: changeset(
+          "'@metamask/example': patch\n_:\n  category: fixed\n  custom: [one, two]",
+          'Fix an example\n  - Preserve this detail',
+        ),
+        workspacePackageNames,
+      }),
+    ).toStrictEqual([]);
+  });
+
+  it('reports a missing metadata category even when the body has a legacy heading', () => {
+    expect(
+      validateChangesetFile({
+        path,
+        contents: changeset("'@metamask/example': patch", '## Fixed\n- Fix it'),
+        workspacePackageNames,
+      }),
+    ).toContainEqual(expect.objectContaining({ rule: 'missing-category' }));
+  });
+
+  it.each(['Unknown', '[Fixed]', 'null'])(
+    'reports invalid category %s on its line',
+    (category) => {
+      expect(
+        validateChangesetFile({
+          path,
+          contents: changeset(
+            `'@metamask/example': patch\n_:\n  category: ${category}`,
+            'Fix an example',
+          ),
+          workspacePackageNames,
+        }),
+      ).toContainEqual(
+        expect.objectContaining({ line: 4, rule: 'invalid-category' }),
+      );
+    },
+  );
+
+  it('only reports an invalid bump when the category uses a valid YAML alias', () => {
+    const diagnostics = validateChangesetFile({
+      path,
+      contents: changeset(
+        "'@metamask/example': invalid\n_:\n  label: &fixed Fixed\n  category: *fixed",
+        'Fix an example',
+      ),
+      workspacePackageNames,
+    });
+
+    expect(diagnostics.map(({ rule }) => rule)).toStrictEqual([
+      'invalid-bump-type',
+    ]);
+  });
+
+  it('does not interpret malformed metadata as a package', () => {
+    const diagnostics = validateChangesetFile({
+      path,
+      contents: changeset("'@metamask/example': patch\n_: Fixed", 'Fix it'),
+      workspacePackageNames,
+    });
+
+    expect(diagnostics.map(({ rule }) => rule)).toStrictEqual([
+      'changesets-parser',
+      'missing-category',
+    ]);
+  });
+
+  it('recovers the category when the metadata mapping is a YAML alias', () => {
+    const diagnostics = validateChangesetFile({
+      path,
+      contents: changeset(
+        "'@metamask/example': &metadata { category: Fixed }\n_: *metadata",
+        'Fix it',
+      ),
+      workspacePackageNames,
+    });
+
+    expect(diagnostics.map(({ rule }) => rule)).toStrictEqual([
+      'invalid-bump-type',
+    ]);
+  });
+
+  it('reports an unresolved category alias on its original line', () => {
+    const diagnostics = validateChangesetFile({
+      path,
+      contents: changeset(
+        "'@metamask/example': patch\n_:\n  category: *missing",
+        'Fix it',
+      ),
+      workspacePackageNames,
+    });
+
+    expect(diagnostics).toContainEqual(
+      expect.objectContaining({ rule: 'invalid-category', line: 4 }),
+    );
+  });
+
   it.each(['major', 'minor', 'patch'])(
     'accepts a valid %s bump',
     (bumpType) => {
@@ -19,7 +114,8 @@ describe('validateChangesetFile', () => {
           path,
           contents: changeset(
             `'@metamask/example': ${bumpType}`,
-            '## Added\n\n- Add an example',
+            'Add an example',
+            'Added',
           ),
           workspacePackageNames,
         }),
@@ -33,7 +129,8 @@ describe('validateChangesetFile', () => {
         path,
         contents: changeset(
           "'@metamask/example': minor\n'@metamask/other': patch",
-          '## Changed\n- Change both packages',
+          'Change both packages',
+          'Changed',
         ),
         workspacePackageNames,
       }),
@@ -46,7 +143,8 @@ describe('validateChangesetFile', () => {
         path,
         contents: changeset(
           "'@metamask/example': patch",
-          `## ${category}\n- Describe the change`,
+          'Describe the change',
+          category,
         ),
         workspacePackageNames,
       }),
@@ -59,7 +157,8 @@ describe('validateChangesetFile', () => {
         path,
         contents: changeset(
           "'@metamask/example': major",
-          '## changed\n\n- **BREAKING:** Change the API\n  - Remove the old API\n  More detail',
+          '**BREAKING:** Change the API\n  - Remove the old API\n  More detail',
+          'changed',
         ),
         workspacePackageNames,
       }),
@@ -110,7 +209,7 @@ describe('validateChangesetFile', () => {
     expect(
       validateChangesetFile({
         path,
-        contents: changeset('', '## Added\n- Add an example'),
+        contents: changeset('', 'Add an example', 'Added'),
         workspacePackageNames,
       }),
     ).toContainEqual(
@@ -122,7 +221,7 @@ describe('validateChangesetFile', () => {
     expect(
       validateChangesetFile({
         path,
-        contents: changeset('1: patch', '## Added\n- Add an example'),
+        contents: changeset('1: patch', 'Add an example', 'Added'),
         workspacePackageNames,
       }),
     ).toContainEqual(
@@ -140,7 +239,8 @@ describe('validateChangesetFile', () => {
         path,
         contents: changeset(
           "'@metamask/unknown': patch",
-          '## Added\n- Add an example',
+          'Add an example',
+          'Added',
         ),
         workspacePackageNames,
       }),
@@ -160,7 +260,8 @@ describe('validateChangesetFile', () => {
         path,
         contents: changeset(
           `'@metamask/example': ${bumpType}`,
-          '## Added\n- Add an example',
+          'Add an example',
+          'Added',
         ),
         workspacePackageNames,
       });
@@ -184,7 +285,8 @@ describe('validateChangesetFile', () => {
       path,
       contents: changeset(
         "'': patch\n'@metamask/example': invalid",
-        '## Added\n- Add an example',
+        'Add an example',
+        'Added',
       ),
       workspacePackageNames,
     });
@@ -207,7 +309,8 @@ describe('validateChangesetFile', () => {
         path,
         contents: changeset(
           `'@metamask/example': ${yaml}`,
-          '## Added\n- Add an example',
+          'Add an example',
+          'Added',
         ),
         workspacePackageNames,
       }),
@@ -221,30 +324,16 @@ describe('validateChangesetFile', () => {
     );
   });
 
-  it.each<[string, string, string]>([
-    ['missing heading', '- CHANGED: Old grammar', 'missing-heading'],
-    ['wrong heading level', '# Added\n- Add an example', 'malformed-heading'],
-    [
-      'unsupported category',
-      '## Uncategorized\n- Add an example',
-      'unknown-category',
-    ],
-    ['missing entry', '## Added', 'missing-entry'],
-    ['empty entry', '## Added\n-', 'empty-entry'],
-    [
-      'multiple entries',
-      '## Added\n- First entry\n- Second entry',
-      'multiple-entries',
-    ],
-    [
-      'multiple headings',
-      '## Added\n- First entry\n## Fixed\nMore',
-      'multiple-headings',
-    ],
+  it.each([
+    ['an empty body', '', 'empty-summary'],
+    ['a legacy heading', '## Added\n- Add an example', 'unexpected-heading'],
+    ['a heading after the entry', 'Fix it\n## Fixed', 'unexpected-heading'],
+    ['a list marker before the entry', '- Fix it', 'unexpected-list-item'],
+    ['another entry', 'Fix it\n1. Change it', 'unexpected-list-item'],
   ])('reports %s summary grammar', (_name, summary, rule) => {
     const diagnostic = validateChangesetFile({
       path,
-      contents: changeset("'@metamask/example': patch", summary),
+      contents: changeset("'@metamask/example': patch", summary, 'Fixed'),
       workspacePackageNames,
     }).find((item) => item.rule === rule);
 
@@ -258,7 +347,8 @@ describe('validateChangesetFile', () => {
         path,
         contents: changeset(
           "'@metamask/example': patch",
-          '## Added\n\n- First entry\n- Second entry',
+          'First entry\n- Second entry',
+          'Added',
         ),
         workspacePackageNames,
       }),
@@ -266,8 +356,7 @@ describe('validateChangesetFile', () => {
       expect.objectContaining({
         path,
         line: 8,
-        rule: 'multiple-entries',
-        hint: 'Put each entry in a separate changeset file.',
+        rule: 'unexpected-list-item',
       }),
     );
   });
@@ -285,8 +374,26 @@ describe('validateChangesetFile', () => {
     expect(diagnostics).toStrictEqual(
       expect.arrayContaining([
         expect.objectContaining({ path, rule: 'invalid-yaml' }),
-        expect.objectContaining({ path, rule: 'missing-heading' }),
+        expect.objectContaining({ path, rule: 'unexpected-list-item' }),
       ]),
     );
   });
 });
+
+/**
+ * Builds a changeset fixture with optional category metadata.
+ *
+ * @param frontmatter - The package bumps or raw YAML.
+ * @param summary - The changeset body.
+ * @param category - An optional category to add to the frontmatter.
+ * @returns The complete changeset file.
+ */
+function changeset(
+  frontmatter: string,
+  summary: string,
+  category?: string,
+): string {
+  const metadata =
+    category === undefined ? '' : `\n_:\n  category: ${category}`;
+  return `---\n${frontmatter}${metadata}\n---\n\n${summary}`;
+}
