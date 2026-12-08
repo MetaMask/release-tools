@@ -100,11 +100,19 @@ export function validateChangesetFile({
   }
 
   if (hasInvalidBumpType) {
-    const parserDiagnosticIndex = diagnostics.findIndex(
-      (diagnostic) =>
-        diagnostic.rule === 'changesets-parser' &&
-        /invalid (?:release|version) type/u.test(diagnostic.message),
-    );
+    const parserDiagnosticIndex = diagnostics.findIndex((diagnostic) => {
+      if (diagnostic.rule !== 'changesets-parser') {
+        return false;
+      }
+      const [header, ...issues] = diagnostic.message
+        .split('\n\n')[0]
+        .split('\n');
+      return (
+        header === 'Could not parse changeset:' &&
+        issues.length > 0 &&
+        issues.every((issue) => /: Invalid change type \(/u.test(issue))
+      );
+    });
     if (parserDiagnosticIndex !== -1) {
       diagnostics.splice(parserDiagnosticIndex, 1);
     }
