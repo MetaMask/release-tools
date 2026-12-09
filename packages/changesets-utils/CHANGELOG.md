@@ -18,4 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Writes back only the unreleased package bumps and preserves the original summary and metadata.
 - Export the supported changeset categories for changelog plugins ([#87](https://github.com/MetaMask/release-tools/pull/87)).
 
+### Fixed
+
+- Preserve changeset frontmatter metadata when restoring files after a partial release ([#185](https://github.com/MetaMask/release-tools/pull/185)).
+
 [Unreleased]: https://github.com/MetaMask/release-tools/
