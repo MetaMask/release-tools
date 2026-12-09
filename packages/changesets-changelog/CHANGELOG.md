@@ -16,4 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Write a changelog entry without a pull request link if the commit subject of its changeset has no pull request number ([#169](https://github.com/MetaMask/release-tools/pull/169))
 - Accept an optional `cwd` option so commit lookup works outside the repository root ([#169](https://github.com/MetaMask/release-tools/pull/169))
 
+### Changed
+
+- Update the Changesets type dependency to support metadata in changelog inputs ([#185](https://github.com/MetaMask/release-tools/pull/185)).
+
 [Unreleased]: https://github.com/MetaMask/release-tools/
