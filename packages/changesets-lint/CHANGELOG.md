@@ -17,8 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Require `_.category` in changeset frontmatter and reject a category heading or leading bullet in the summary ([#186](https://github.com/MetaMask/release-tools/pull/186)).
-  - Move the old `## <category>` heading into `_.category` and remove the leading bullet from the entry.
+- Require `_.category` in changeset frontmatter ([#186](https://github.com/MetaMask/release-tools/pull/186)).
 - Treat the `_` frontmatter key as Changesets metadata when checking package bumps ([#185](https://github.com/MetaMask/release-tools/pull/185)).
 
 [Unreleased]: https://github.com/MetaMask/release-tools/

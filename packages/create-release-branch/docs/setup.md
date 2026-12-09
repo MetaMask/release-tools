@@ -85,7 +85,7 @@ Changesets mode has these requirements:
   ```
 
 - The tool does not release the entries in the "Unreleased" section of a changelog. A package without changesets is not released, even if it has such entries. If a package in the release has such entries, the tool stops with an error. Move the entries into changesets and commit them, or remove the entries. You can also release them in legacy mode before you use Changesets mode.
-- Set `_.category` in each changeset's YAML frontmatter. Use `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, or `Security`. Write one changelog entry in the body, without a heading or leading bullet. Indent any bullets that add detail by two spaces.
+- Set `_.category` in each changeset's YAML frontmatter. Use `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, or `Security`. Write the changelog entry in Markdown. Start with a short description where the formatter can add the pull request link.
 
   ```markdown
   ---

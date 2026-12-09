@@ -34,18 +34,18 @@ describe('parseChangesetSummary', () => {
     );
   });
 
-  it.each([
-    ['\n  \n', 'empty-summary', 1],
-    ['## Added\n- Add a command', 'unexpected-heading', 1],
-    ['Add a command\n\n## Fixed', 'unexpected-heading', 3],
-    ['- Add a command', 'unexpected-list-item', 1],
-    ['Fix A\n - Fix B', 'unexpected-list-item', 2],
-    ['Fix A\n ## Fixed', 'unexpected-heading', 2],
-    ['Add a command\n+ Add another command', 'unexpected-list-item', 2],
-  ])('reports the rule and line for %j', (summary, rule, line) => {
-    expect(() => parseChangesetSummary(summary)).toThrow(GrammarError);
-    expect(() => parseChangesetSummary(summary)).toThrow(
-      expect.objectContaining({ rule, line }),
+  it('nests headings and lists in the changelog entry', () => {
+    expect(
+      parseChangesetSummary(
+        'Add a command.\n\n## Usage\n\n1. Run the command.',
+      ),
+    ).toBe('Add a command.\n\n  ## Usage\n\n  1. Run the command.');
+  });
+
+  it('reports the rule and line for an empty summary', () => {
+    expect(() => parseChangesetSummary('\n  \n')).toThrow(GrammarError);
+    expect(() => parseChangesetSummary('\n  \n')).toThrow(
+      expect.objectContaining({ rule: 'empty-summary', line: 1 }),
     );
   });
 });

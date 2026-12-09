@@ -20,7 +20,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Read the changelog category from `_.category` in changeset frontmatter and render the body as a single entry ([#186](https://github.com/MetaMask/release-tools/pull/186)).
-  - Move the old `## <category>` heading into `_.category` and remove the leading bullet from the entry.
 - Update the Changesets type dependency to support metadata in changelog inputs ([#185](https://github.com/MetaMask/release-tools/pull/185)).
 
 [Unreleased]: https://github.com/MetaMask/release-tools/
