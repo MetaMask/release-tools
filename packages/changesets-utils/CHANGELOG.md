@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Parse the category with `parseChangesetCategory` and read the entry body with `parseChangesetSummary` ([#186](https://github.com/MetaMask/release-tools/pull/186)).
-  - Pass `_.category` to `parseChangesetCategory` and pass the body without a heading or leading bullet to `parseChangesetSummary`.
+  - Pass `_.category` to `parseChangesetCategory` and the Markdown body to `parseChangesetSummary`.
 
 ### Fixed
 

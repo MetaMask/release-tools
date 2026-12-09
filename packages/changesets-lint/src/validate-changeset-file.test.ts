@@ -324,41 +324,35 @@ describe('validateChangesetFile', () => {
     );
   });
 
-  it.each([
-    ['an empty body', '', 'empty-summary'],
-    ['a legacy heading', '## Added\n- Add an example', 'unexpected-heading'],
-    ['a heading after the entry', 'Fix it\n## Fixed', 'unexpected-heading'],
-    ['a list marker before the entry', '- Fix it', 'unexpected-list-item'],
-    ['another entry', 'Fix it\n1. Change it', 'unexpected-list-item'],
-  ])('reports %s summary grammar', (_name, summary, rule) => {
-    const diagnostic = validateChangesetFile({
-      path,
-      contents: changeset("'@metamask/example': patch", summary, 'Fixed'),
-      workspacePackageNames,
-    }).find((item) => item.rule === rule);
-
-    expect(diagnostic).toStrictEqual(expect.objectContaining({ path, rule }));
-    expect(typeof diagnostic?.hint).toBe('string');
-  });
-
-  it('converts summary-relative GrammarError lines to file lines', () => {
+  it('reports an empty summary at the start of the body', () => {
     expect(
       validateChangesetFile({
         path,
-        contents: changeset(
-          "'@metamask/example': patch",
-          'First entry\n- Second entry',
-          'Added',
-        ),
+        contents: changeset("'@metamask/example': patch", '', 'Fixed'),
         workspacePackageNames,
       }),
     ).toContainEqual(
       expect.objectContaining({
         path,
-        line: 8,
-        rule: 'unexpected-list-item',
+        line: 6,
+        rule: 'empty-summary',
+        hint: expect.any(String),
       }),
     );
+  });
+
+  it.each([
+    'Add a command.\n\n## Usage\n\n1. Run the command.',
+    '## Usage\n- Run the command.',
+    '- Run the command.',
+  ])('accepts Markdown headings and lists in %j', (summary) => {
+    expect(
+      validateChangesetFile({
+        path,
+        contents: changeset("'@metamask/example': patch", summary, 'Fixed'),
+        workspacePackageNames,
+      }),
+    ).toStrictEqual([]);
   });
 
   it('reports frontmatter and summary errors together', () => {
@@ -366,7 +360,7 @@ describe('validateChangesetFile', () => {
       path,
       contents: changeset(
         "'@metamask/example': patch\n'@metamask/broken': [",
-        '- CHANGED: Old grammar',
+        '',
       ),
       workspacePackageNames,
     });
@@ -374,7 +368,7 @@ describe('validateChangesetFile', () => {
     expect(diagnostics).toStrictEqual(
       expect.arrayContaining([
         expect.objectContaining({ path, rule: 'invalid-yaml' }),
-        expect.objectContaining({ path, rule: 'unexpected-list-item' }),
+        expect.objectContaining({ path, rule: 'empty-summary' }),
       ]),
     );
   });

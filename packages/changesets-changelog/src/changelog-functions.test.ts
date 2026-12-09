@@ -80,6 +80,21 @@ describe('getReleaseLine', () => {
     ).toBe('- Add a feature.\n\n  This also works offline.');
   });
 
+  it('renders headings and lists inside the same changelog bullet', async () => {
+    expect(
+      await getReleaseLine(
+        {
+          ...changeset,
+          summary: 'Add a command.\n\n## Usage\n\n1. Run the command.',
+        },
+        'minor',
+        options,
+      ),
+    ).toBe(
+      '- Add a command. ([#1234](https://github.com/MetaMask/core/pull/1234))\n\n  ## Usage\n\n  1. Run the command.',
+    );
+  });
+
   it('preserves indentation inside an unindented code fence', async () => {
     mockedGetPullRequestLink.mockResolvedValue(undefined);
     expect(
