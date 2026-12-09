@@ -1,3 +1,4 @@
+import { parseChangesetFile } from '@changesets/parse';
 import type { NewChangesetWithCommit } from '@changesets/types';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -23,11 +24,12 @@ describe('restoreResidualChangesets', () => {
     );
   });
 
-  it('restores residual releases with the original summary', async () => {
+  it('restores residual releases with the original summary and metadata', async () => {
     const changesetDir = await createChangesetDirectory();
     const changeset: NewChangesetWithCommit = {
       id: 'entry-one',
-      summary: '\n## Added\n\n- Shared feature\n',
+      summary: '\nShared feature\n',
+      metadata: { category: 'Added', custom: { labels: ['one', 'two'] } },
       releases: [
         { name: '@scope/released', type: 'minor' },
         { name: '@scope/unreleased', type: 'patch' },
@@ -41,7 +43,7 @@ describe('restoreResidualChangesets', () => {
     });
 
     expect(await readFile(join(changesetDir, 'entry-one.md'), 'utf8')).toBe(
-      '---\n"@scope/unreleased": patch\n---\n\n## Added\n\n- Shared feature\n',
+      '---\n"@scope/unreleased": patch\n_:\n  category: Added\n  custom:\n    labels:\n      - one\n      - two\n---\n\nShared feature\n',
     );
   });
 
@@ -63,6 +65,40 @@ describe('restoreResidualChangesets', () => {
       readFile(join(changesetDir, 'entry-one.md'), 'utf8'),
     ).rejects.toMatchObject({
       code: 'ENOENT',
+    });
+  });
+
+  it('round-trips metadata with a delimiter and explicitly tagged YAML values', async () => {
+    const changesetDir = await createChangesetDirectory();
+    const original = parseChangesetFile(
+      [
+        '---',
+        '"@scope/released": minor',
+        '"@scope/unreleased": patch',
+        '_:',
+        '  category: Fixed',
+        '  notes: "first\\n---\\nlast"',
+        '  code: "0o12"',
+        '  date: !!timestamp 2021-01-01',
+        '  labels: !!set { one: null, two: null }',
+        '  order: !!omap [{ two: 2 }, { one: 1 }]',
+        '  bytes: !!binary SGVsbG8=',
+        '---',
+        '',
+        'Fix release notes.',
+      ].join('\n'),
+    );
+    await restoreResidualChangesets({
+      changesetDir,
+      changesets: [{ ...original, id: 'entry-one' }],
+      releasedPackageNames: ['@scope/released'],
+    });
+
+    const contents = await readFile(join(changesetDir, 'entry-one.md'), 'utf8');
+    expect(parseChangesetFile(contents)).toStrictEqual({
+      releases: [{ name: '@scope/unreleased', type: 'patch' }],
+      summary: 'Fix release notes.',
+      metadata: original.metadata,
     });
   });
 
@@ -89,7 +125,7 @@ describe('restoreResidualChangesets', () => {
     const changesetDir = await createChangesetDirectory();
     const changeset: NewChangesetWithCommit = {
       id: 'entry-one',
-      summary: '## Fixed\n\n- Fix it',
+      summary: 'Fix it',
       releases: [
         { name: '@scope/released', type: 'minor' },
         { name: '@scope/unreleased', type: 'patch' },

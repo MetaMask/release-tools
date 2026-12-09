@@ -3,6 +3,17 @@ import { describe, expect, it } from 'vitest';
 import { parseChangesetFile } from './parse-changeset-file.js';
 
 describe('parseChangesetFile', () => {
+  it('does not treat Changesets metadata as a package bump', () => {
+    const result = parseChangesetFile(
+      '---\n"@metamask/example": patch\n_:\n  custom: true\n---\n\n## Fixed\n\n- Fix it',
+    );
+
+    expect(result.diagnostics).toStrictEqual([]);
+    expect(result.packageChanges).toStrictEqual([
+      { packageName: '@metamask/example', bumpType: 'patch' },
+    ]);
+  });
+
   it('reports missing frontmatter for an empty file', () => {
     expect(parseChangesetFile('')).toStrictEqual(
       expect.objectContaining({

@@ -152,6 +152,9 @@ export function parseChangesetFile(contents: string): RecoveredChangesetFile {
   if (document.contents !== null) {
     if (isMap(document.contents)) {
       for (const pair of document.contents.items) {
+        if (isScalar(pair.key) && pair.key.value === '_') {
+          continue;
+        }
         const packageName =
           isScalar(pair.key) && typeof pair.key.value === 'string'
             ? pair.key.value

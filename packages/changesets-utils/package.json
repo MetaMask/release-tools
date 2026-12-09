@@ -46,9 +46,11 @@
     "test:watch": "vitest --watch"
   },
   "dependencies": {
-    "@changesets/types": "^7.0.0"
+    "@changesets/types": "^7.1.0",
+    "yaml": "^2.2.2"
   },
   "devDependencies": {
+    "@changesets/parse": "^1.1.0",
     "@metamask/auto-changelog": "^7.1.0",
     "@types/node": "^22.13.14",
     "@typescript/native": "npm:typescript@^7.0.2",
