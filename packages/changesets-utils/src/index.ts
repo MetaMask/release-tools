@@ -7,4 +7,4 @@ export {
   type RestoreOptions,
 } from './restore-residual-changesets.js';
 export { parseChangesetSummary } from './parse-changeset-summary.js';
-export type { ParsedEntry } from './parse-changeset-summary.js';
+export { parseChangesetCategory } from './parse-changeset-category.js';

@@ -1,5 +1,7 @@
 import { parseChangesetFile as parseWithChangesets } from '@changesets/parse';
-import { isMap, isScalar, parseDocument } from 'yaml';
+import type { Changeset } from '@changesets/types';
+import { isAlias, isMap, isScalar, parseDocument } from 'yaml';
+import type { Document, Scalar, YAMLMap } from 'yaml';
 
 import type { LintDiagnostic } from './diagnostics.js';
 
@@ -10,11 +12,15 @@ export type PackageChange = {
 
 export type RecoveredChangesetFile = {
   packageChanges: PackageChange[];
+  category?: RecoveredMetadataField;
   summary: string;
   summaryStartLine: number;
   diagnostics: Omit<LintDiagnostic, 'path'>[];
   compatibleWithChangesetsParser: boolean;
 };
+
+/** A frontmatter field and the line to use for its diagnostics. */
+type RecoveredMetadataField = { value: unknown; line: number };
 
 const FRONTMATTER_DELIMITER = '---';
 
@@ -40,17 +46,18 @@ function getLineNumber(source: string, offset: number): number {
 }
 
 /**
- * Reports whether the installed Changesets parser accepts the file.
+ * Reads metadata with the installed Changesets parser or captures its error.
  *
  * @param contents - The complete Changeset file contents.
- * @returns The parser error, or `undefined` when the parser accepts the file.
+ * @returns The parsed Changeset or a diagnostic message.
  */
-function getChangesetsParserError(contents: string): Error | undefined {
+function readWithChangesets(
+  contents: string,
+): { changeset: Changeset } | { error: string } {
   try {
-    parseWithChangesets(contents);
-    return undefined;
+    return { changeset: parseWithChangesets(contents) };
   } catch (error) {
-    return error as Error;
+    return { error: String(error).replace(/^Error: /u, '') };
   }
 }
 
@@ -83,7 +90,8 @@ function yamlDiagnostic(
  * @returns The recovered file structure and parser diagnostics.
  */
 export function parseChangesetFile(contents: string): RecoveredChangesetFile {
-  const changesetsParserError = getChangesetsParserError(contents);
+  const parsed = readWithChangesets(contents);
+  const compatibleWithChangesetsParser = 'changeset' in parsed;
   const lines = contents.split(/\r?\n/u);
   const firstContentLineIndex = lines.findIndex((line) => line.trim() !== '');
 
@@ -103,7 +111,7 @@ export function parseChangesetFile(contents: string): RecoveredChangesetFile {
           hint: 'Start the file with a `---` frontmatter delimiter.',
         },
       ],
-      compatibleWithChangesetsParser: changesetsParserError === undefined,
+      compatibleWithChangesetsParser,
     };
   }
 
@@ -124,7 +132,7 @@ export function parseChangesetFile(contents: string): RecoveredChangesetFile {
           hint: 'Add a closing `---` frontmatter delimiter.',
         },
       ],
-      compatibleWithChangesetsParser: changesetsParserError === undefined,
+      compatibleWithChangesetsParser,
     };
   }
 
@@ -148,11 +156,34 @@ export function parseChangesetFile(contents: string): RecoveredChangesetFile {
     yamlDiagnostic(frontmatter, firstContentLineIndex + 2, error),
   );
   const packageChanges: PackageChange[] = [];
+  let category: RecoveredChangesetFile['category'];
 
   if (document.contents !== null) {
     if (isMap(document.contents)) {
       for (const pair of document.contents.items) {
         if (isScalar(pair.key) && pair.key.value === '_') {
+          const metadata = isAlias(pair.value)
+            ? pair.value.resolve(document)
+            : pair.value;
+          const metadataMap = isMap(metadata) ? metadata : undefined;
+          const categoryField = recoverMetadataField(
+            document,
+            metadataMap,
+            'category',
+          );
+          const metadataValues =
+            'changeset' in parsed ? parsed.changeset.metadata : undefined;
+          const hasParsed = 'changeset' in parsed;
+          category = {
+            value: hasParsed ? metadataValues?.category : categoryField?.value,
+            line:
+              getLineNumber(
+                frontmatter,
+                categoryField?.offset ?? getScalarOffset(pair.key),
+              ) +
+              firstContentLineIndex +
+              1,
+          };
           continue;
         }
         const packageName =
@@ -168,27 +199,65 @@ export function parseChangesetFile(contents: string): RecoveredChangesetFile {
       diagnostics.push({
         line: firstContentLineIndex + 2,
         rule: 'invalid-frontmatter',
-        message:
-          'The Changeset frontmatter must map package names to bump types.',
-        hint: 'Use entries such as `"@metamask/example": patch`.',
+        message: 'The Changeset frontmatter must be a mapping.',
+        hint: 'Add package bump types and put metadata under `_`.',
       });
     }
   }
 
-  const compatibleWithChangesetsParser = changesetsParserError === undefined;
-  if (diagnostics.length === 0 && changesetsParserError) {
+  if (diagnostics.length === 0 && 'error' in parsed) {
     diagnostics.push({
       rule: 'changesets-parser',
-      message: changesetsParserError.message,
+      message: parsed.error,
       hint: 'Use frontmatter accepted by the installed Changesets parser.',
     });
   }
 
   return {
     packageChanges,
+    ...(category === undefined ? {} : { category }),
     summary,
     summaryStartLine,
     diagnostics,
     compatibleWithChangesetsParser,
   };
+}
+
+/**
+ * Recovers a field from the YAML syntax tree when another field failed to parse.
+ *
+ * @param document - The YAML document used to resolve aliases.
+ * @param metadata - The metadata mapping, if present.
+ * @param name - The field to read.
+ * @returns The recovered value and its offset, if the field is present.
+ */
+function recoverMetadataField(
+  document: Document,
+  metadata: YAMLMap | undefined,
+  name: string,
+): { value: unknown; offset: number } | undefined {
+  for (const { key, value } of metadata?.items ?? []) {
+    if (isScalar(key) && key.value === name) {
+      const node = isAlias(value) ? (value.resolve(document) ?? value) : value;
+      return {
+        value: isScalar(node) ? node.value : node,
+        offset: getScalarOffset(key),
+      };
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Gets the start offset of a YAML key.
+ *
+ * @param key - The parsed scalar key.
+ * @returns The offset in the frontmatter.
+ */
+function getScalarOffset(key: Scalar): number {
+  return (
+    key.range?.[0] ??
+    /* istanbul ignore next -- Parsed scalar keys have source ranges. */
+    0
+  );
 }

@@ -61,6 +61,8 @@ By default, the tool reads the Git history to write changelogs for packages. A m
 
 Changesets mode has these requirements:
 
+- Use `@changesets/cli` 3.1 or later if you run Changesets CLI commands on these files.
+
 - Set `mode` to `"changesets"` in `release.config.json`:
 
   ```
@@ -83,7 +85,19 @@ Changesets mode has these requirements:
   ```
 
 - The tool does not release the entries in the "Unreleased" section of a changelog. A package without changesets is not released, even if it has such entries. If a package in the release has such entries, the tool stops with an error. Move the entries into changesets and commit them, or remove the entries. You can also release them in legacy mode before you use Changesets mode.
-- Each changeset summary must have one category heading and one entry, such as `## Added` followed by `- Add a feature`. If the subject of the commit that adds a changeset ends with a pull request number, such as `Add a feature (#123)`, the changelog entry links to this pull request. If the subject has no pull request number, for example for a changeset that you commit on the release branch, the entry has no link. Add the link by hand.
+- Set `_.category` in each changeset's YAML frontmatter. Use `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, or `Security`. Write the changelog entry in Markdown. Start with a short description where the formatter can add the pull request link.
+
+  ```markdown
+  ---
+  '@metamask/example': patch
+  _:
+    category: Fixed
+  ---
+
+  Keep the original error message when a release fails.
+  ```
+
+- The changelog links to the pull request number in the Git commit subject, when available.
 - Changesets pre mode must be off. To exit pre mode, run `changeset pre exit`.
 - The `.changeset` directory must not have uncommitted changes. The tool checks this before it makes the first commit of the release, and again before it writes the release.
 - The interactive UI (`--interactive`) does not support Changesets mode yet. Edit the release spec in your editor instead.

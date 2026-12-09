@@ -10,11 +10,13 @@ import { knownKeysOf } from './utils.js';
  *
  * @property id - The name of the file, without `.md`.
  * @property releases - The bump type for each package that it releases.
+ * @property metadata - Optional metadata under the reserved `_` key.
  * @property summary - The text after the front matter.
  */
 export type ChangesetSpecification = {
   id: string;
   releases: Record<string, string>;
+  metadata?: Record<string, unknown>;
   summary: string;
 };
 
@@ -230,10 +232,8 @@ export default class LocalMonorepo<
   }
 
   /**
-   * Writes the Changesets configuration, the changeset files, and a package
-   * that points `@metamask/changesets-changelog` to its source. Formatting is
-   * disabled so that the result does not depend on formatters found above
-   * the repo.
+   * Writes the Changesets configuration and files. Disable formatting so
+   * the result does not depend on formatters installed above the repo.
    *
    * @param changesets - The changeset files.
    */
@@ -254,10 +254,13 @@ export default class LocalMonorepo<
       ignore: [],
       format: false,
     });
-    for (const { id, releases, summary } of changesets) {
-      const frontMatter = Object.entries(releases)
-        .map(([name, type]) => `${JSON.stringify(name)}: ${type}`)
-        .join('\n');
+    for (const { id, releases, metadata, summary } of changesets) {
+      const frontMatter = [
+        ...Object.entries(releases).map(
+          ([name, type]) => `${JSON.stringify(name)}: ${type}`,
+        ),
+        ...(metadata === undefined ? [] : [`_: ${JSON.stringify(metadata)}`]),
+      ].join('\n');
       await this.writeFile(
         `.changeset/${id}.md`,
         `---\n${frontMatter}\n---\n\n${summary}\n`,
@@ -265,6 +268,18 @@ export default class LocalMonorepo<
     }
 
     await this.writeFile('.gitignore', 'node_modules/\n');
+  }
+
+  /**
+   * Makes the unbuilt changelog plugin available before a release.
+   *
+   * Yarn prunes this fixture when the tool updates the release lockfile.
+   */
+  async installChangesetsChangelog(): Promise<void> {
+    if (this.#changesets === undefined) {
+      return;
+    }
+
     await this.writeJsonFile(
       'node_modules/@metamask/changesets-changelog/package.json',
       {

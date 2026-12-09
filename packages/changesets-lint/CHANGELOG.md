@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Require `_.category` in changeset frontmatter ([#186](https://github.com/MetaMask/release-tools/pull/186)).
 - Treat the `_` frontmatter key as Changesets metadata when checking package bumps ([#185](https://github.com/MetaMask/release-tools/pull/185)).
 
 [Unreleased]: https://github.com/MetaMask/release-tools/
