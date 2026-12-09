@@ -92,12 +92,13 @@ Changesets mode has these requirements:
   '@metamask/example': patch
   _:
     category: Fixed
+    pullRequest: 123
   ---
 
   Keep the original error message when a release fails.
   ```
 
-- The changelog links to the pull request number in the Git commit subject, when available.
+- Set `_.pullRequest` to the original pull request number if a different pull request adds the changeset. Use an unquoted positive integer without a `#`. The changelog links to that number in the configured repository. If you omit the field, the tool looks for a pull request number in the Git commit subject.
 - Changesets pre mode must be off. To exit pre mode, run `changeset pre exit`.
 - The `.changeset` directory must not have uncommitted changes. The tool checks this before it makes the first commit of the release, and again before it writes the release.
 - The interactive UI (`--interactive`) does not support Changesets mode yet. Edit the release spec in your editor instead.

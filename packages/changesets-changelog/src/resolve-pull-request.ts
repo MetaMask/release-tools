@@ -1,4 +1,5 @@
 import type { NewChangesetWithCommit } from '@changesets/types';
+import { parseChangesetPullRequest } from '@metamask/changesets-utils';
 import { execa } from 'execa';
 
 const SQUASH_MERGE_PR_PATTERN = /\(#(\d+)\)$/u;
@@ -19,9 +20,9 @@ export function extractPullRequestNumber(subject: string): string | undefined {
 }
 
 /**
- * Resolves the pull request link for a changeset using its local Git commit.
+ * Resolves a pull request link from metadata, then falls back to local Git.
  *
- * @param changeset - The changeset whose commit should be inspected.
+ * @param changeset - The changeset with metadata and an optional Git commit.
  * @param repository - The GitHub repository in `owner/repo` form.
  * @param cwd - The repository directory in which to run `git`.
  * @returns The Markdown pull request link, or undefined if the commit subject
@@ -32,6 +33,13 @@ export async function getPullRequestLink(
   repository: string,
   cwd?: string,
 ): Promise<string | undefined> {
+  const explicitPullRequest = parseChangesetPullRequest(
+    changeset.metadata?.pullRequest,
+  );
+  if (explicitPullRequest !== undefined) {
+    return formatPullRequestLink(repository, explicitPullRequest);
+  }
+
   if (!changeset.commit) {
     throw new Error(`Changeset ${changeset.id} has no commit`);
   }
@@ -59,5 +67,19 @@ export async function getPullRequestLink(
   const pullRequestNumber = extractPullRequestNumber(subject.trim());
   return pullRequestNumber === undefined
     ? undefined
-    : `[#${pullRequestNumber}](https://github.com/${repository}/pull/${pullRequestNumber})`;
+    : formatPullRequestLink(repository, pullRequestNumber);
+}
+
+/**
+ * Builds a Markdown link to a pull request in the configured repository.
+ *
+ * @param repository - The GitHub repository in `owner/repo` form.
+ * @param pullRequest - The pull request number.
+ * @returns The Markdown pull request link.
+ */
+function formatPullRequestLink(
+  repository: string,
+  pullRequest: string | number,
+): string {
+  return `[#${pullRequest}](https://github.com/${repository}/pull/${pullRequest})`;
 }

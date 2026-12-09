@@ -13,6 +13,7 @@ export type PackageChange = {
 export type RecoveredChangesetFile = {
   packageChanges: PackageChange[];
   category?: RecoveredMetadataField;
+  pullRequest?: RecoveredMetadataField;
   summary: string;
   summaryStartLine: number;
   diagnostics: Omit<LintDiagnostic, 'path'>[];
@@ -157,6 +158,7 @@ export function parseChangesetFile(contents: string): RecoveredChangesetFile {
   );
   const packageChanges: PackageChange[] = [];
   let category: RecoveredChangesetFile['category'];
+  let pullRequest: RecoveredChangesetFile['pullRequest'];
 
   if (document.contents !== null) {
     if (isMap(document.contents)) {
@@ -171,6 +173,11 @@ export function parseChangesetFile(contents: string): RecoveredChangesetFile {
             metadataMap,
             'category',
           );
+          const pullRequestField = recoverMetadataField(
+            document,
+            metadataMap,
+            'pullRequest',
+          );
           const metadataValues =
             'changeset' in parsed ? parsed.changeset.metadata : undefined;
           const hasParsed = 'changeset' in parsed;
@@ -184,6 +191,21 @@ export function parseChangesetFile(contents: string): RecoveredChangesetFile {
               firstContentLineIndex +
               1,
           };
+          const pullRequestValue = hasParsed
+            ? metadataValues?.pullRequest
+            : pullRequestField?.value;
+          if (pullRequestValue !== undefined) {
+            pullRequest = {
+              value: pullRequestValue,
+              line:
+                getLineNumber(
+                  frontmatter,
+                  pullRequestField?.offset ?? getScalarOffset(pair.key),
+                ) +
+                firstContentLineIndex +
+                1,
+            };
+          }
           continue;
         }
         const packageName =
@@ -216,6 +238,7 @@ export function parseChangesetFile(contents: string): RecoveredChangesetFile {
   return {
     packageChanges,
     ...(category === undefined ? {} : { category }),
+    ...(pullRequest === undefined ? {} : { pullRequest }),
     summary,
     summaryStartLine,
     diagnostics,

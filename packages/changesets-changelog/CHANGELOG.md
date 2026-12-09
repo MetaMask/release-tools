@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Use the optional `_.pullRequest` frontmatter field to link a changelog entry to the original pull request when another pull request adds the changeset ([#187](https://github.com/MetaMask/release-tools/pull/187)).
 - Add local pull request resolution from Git commit subjects ([#84](https://github.com/MetaMask/release-tools/pull/84))
 - Add Keep a Changelog categories and repository option validation ([#87](https://github.com/MetaMask/release-tools/pull/87))
 - Generate categorized changelog entries ([#88](https://github.com/MetaMask/release-tools/pull/88))
