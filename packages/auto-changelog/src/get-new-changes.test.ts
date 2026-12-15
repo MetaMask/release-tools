@@ -305,12 +305,13 @@ describe('getNewChangeEntries', () => {
       errorSpy.mockRestore();
     });
 
-    it('uses a merge commit as a target changelog section frontier', async () => {
+    it.each([
+      'Merge pull request #12344 from feature-branch',
+      'Revert "fix: original change (#12340)" (#12344)',
+    ])('uses the logged commit as the frontier for %s', async (subject) => {
       mockRunCommandAndSplit
         .mockResolvedValueOnce(['candidate-commit'])
-        .mockResolvedValueOnce([
-          'frontier-commit\0Merge pull request #12344 from feature-branch',
-        ])
+        .mockResolvedValueOnce([`frontier-commit\0${subject}`])
         .mockResolvedValueOnce(['frontier-commit', 'candidate-commit']);
       mockRunCommand.mockResolvedValueOnce(
         'fix: resolve a historical issue (#12345)',
@@ -335,6 +336,34 @@ describe('getNewChangeEntries', () => {
         '--grep=(\\(#(12344)\\)|Merge pull request #(12344) from)',
         'HEAD',
       ]);
+    });
+
+    it('does not move the frontier forward to a revert that quotes the logged PR', async () => {
+      mockRunCommandAndSplit
+        .mockResolvedValueOnce(['candidate-commit'])
+        .mockResolvedValueOnce([
+          'revert-commit\0Revert "fix: original change (#12344)" (#12346)',
+          'original-commit\0fix: original change (#12344)',
+        ])
+        .mockResolvedValueOnce(['original-commit']);
+      mockRunCommand.mockResolvedValueOnce('fix: later change (#12345)');
+
+      const result = await getNewChangeEntries({
+        mostRecentTag: 'v1.0.0',
+        repoUrl,
+        loggedPrNumbers: ['12344'],
+        loggedDescriptions: [],
+        targetSectionPrNumbers: ['12344'],
+        useChangelogEntry: false,
+        useShortPrLink: true,
+        preventBackfill: true,
+      });
+
+      expect(mockRunCommandAndSplit).toHaveBeenCalledWith('git', [
+        'rev-list',
+        'original-commit',
+      ]);
+      expect(result).toHaveLength(1);
     });
 
     it('does not prevent backfill unless enabled', async () => {

@@ -37,6 +37,10 @@ const conventionalCommitTypes = Object.values(ConventionalCommitType);
 // Create a regex pattern that matches any of the ConventionalCommitTypes
 const typesWithPipe = conventionalCommitTypes.join('|');
 
+// A revert can quote another PR in its title. Only the trailing reference
+// identifies the squash merge itself.
+const squashMergePrNumberPattern = /\s\(#(\d+)\)$/u;
+
 /**
  * Get all commit hashes included in the given commit range.
  *
@@ -742,7 +746,7 @@ async function getCommits(
       );
     }
 
-    const subjectMatch = subject.match(/\s\(#(\d+)\)$/u);
+    const subjectMatch = subject.match(squashMergePrNumberPattern);
 
     let prNumber: string | undefined;
     let sourcePrNumber: string | undefined;
@@ -901,7 +905,7 @@ async function getCommitsForPrNumbers(
     }
 
     const prNumber =
-      subject.match(/\(#(\d+)\)/u)?.[1] ??
+      subject.match(squashMergePrNumberPattern)?.[1] ??
       subject.match(/Merge pull request #(\d+) from/u)?.[1];
     if (prNumber) {
       if (targetPrNumbers.has(prNumber) && !commitsByPrNumber.has(prNumber)) {
