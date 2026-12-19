@@ -162,16 +162,11 @@ function isValidPackageManifestVersionField(
 }
 
 /**
- * Type guard to ensure that the provided version value is a valid dependency version
- * specifier for a package manifest. This function validates:
- * semantic versioning ranges
- * 'workspace:^' notation
- * 'npm:{packageName}:{semverRange}' redirections.
+ * Checks a dependency specifier without rewriting it. Accepts SemVer ranges,
+ * `workspace:^`, npm aliases, and Yarn patches of npm packages.
  *
  * @param version - The value to check.
- * @returns `true` if the version is a valid string that either
- * represents a semantic versioning range or is exactly 'workspace:^'.
- * Otherwise, it returns `false`.
+ * @returns Whether the dependency specifier is supported.
  */
 function isValidPackageManifestDependencyValue(
   version: unknown,
@@ -188,21 +183,26 @@ function isValidPackageManifestDependencyValue(
   }
 
   const redirectedDependencyRegexp = /^npm:(.*)@(.*?)$/u;
+  // Yarn may encode the npm: protocol in the source before the patch path.
+  const patchedDependencyRegexp =
+    /^patch:([^#]+)@(?:npm%3[Aa]|npm:)?([^#]+)#[^#]+$/u;
 
   try {
-    const redirectedDependencyMatch = redirectedDependencyRegexp.exec(version);
+    const dependencyMatch =
+      redirectedDependencyRegexp.exec(version) ??
+      patchedDependencyRegexp.exec(version);
 
     /* istanbul ignore if */
-    if (!redirectedDependencyMatch) {
+    if (!dependencyMatch) {
       return false;
     }
 
-    const [, redirectedName, redirectedVersion] = redirectedDependencyMatch;
-    const packageNameValidation = validateNPMPackageName(redirectedName);
+    const [, sourceName, sourceVersion] = dependencyMatch;
+    const packageNameValidation = validateNPMPackageName(sourceName);
     return Boolean(
       packageNameValidation &&
       packageNameValidation.validForOldPackages &&
-      isValidPackageManifestVersionField(redirectedVersion),
+      isValidPackageManifestVersionField(sourceVersion),
     );
   } catch /* istanbul ignore next */ {
     return false;

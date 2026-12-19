@@ -95,6 +95,56 @@ describe('package-manifest', () => {
       });
     });
 
+    it.each([
+      [
+        '@types/react',
+        'patch:@types/react@18.0.0#./my-patches/react-types.patch',
+      ],
+      ['lodash', 'patch:lodash@npm%3A4.17.21#~/.yarn/patches/lodash.patch'],
+    ])(
+      'preserves the Yarn patch descriptor for %s',
+      async (name, descriptor) => {
+        await withSandbox(async (sandbox) => {
+          const manifestPath = path.join(sandbox.directoryPath, 'package.json');
+          const dependencies = { [name]: descriptor };
+          await fs.promises.writeFile(
+            manifestPath,
+            JSON.stringify({ name: 'foo', version: '1.0.0', dependencies }),
+          );
+
+          const { validated } = await readPackageManifest(manifestPath);
+          expect(validated.dependencies).toStrictEqual(dependencies);
+        });
+      },
+    );
+
+    it.each([
+      'patch:lodash@4.17.21',
+      'patch:lodash@4.17.21#',
+      'patch:#./fix.patch',
+      'patch:lodash@invalid#./fix.patch',
+      'patch:bad name@1.0.0#./fix.patch',
+    ])(
+      'rejects the malformed Yarn patch descriptor "%s"',
+      async (descriptor) => {
+        await withSandbox(async (sandbox) => {
+          const manifestPath = path.join(sandbox.directoryPath, 'package.json');
+          await fs.promises.writeFile(
+            manifestPath,
+            JSON.stringify({
+              name: 'foo',
+              version: '1.0.0',
+              dependencies: { lodash: descriptor },
+            }),
+          );
+
+          await expect(readPackageManifest(manifestPath)).rejects.toThrow(
+            'The value of "dependencies" in the manifest for "foo" must be a valid dependencies field',
+          );
+        });
+      },
+    );
+
     it('reads a package manifest where "peerDependencies" has valid values', async () => {
       await withSandbox(async (sandbox) => {
         const manifestPath = path.join(sandbox.directoryPath, 'package.json');
